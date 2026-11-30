@@ -1,0 +1,55 @@
+{
+  "name": "focus-tracker",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate --config drizzle/drizzle.config.ts",
+    "db:push": "drizzle-kit push --config drizzle/drizzle.config.ts",
+    "db:migrate": "drizzle-kit migrate --config drizzle/drizzle.config.ts",
+    "db:studio": "drizzle-kit studio --config drizzle/drizzle.config.ts"
+  },
+  "dependencies": {
+    "@clerk/nextjs": "^6.39.10",
+    "@radix-ui/react-slot": "^1.5.0",
+    "@tanstack/react-query": "^5.108.4",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "date-fns": "^4.4.0",
+    "date-fns-tz": "^3.2.0",
+    "drizzle-orm": "^0.45.4",
+    "lucide-react": "^1.84.0",
+    "next": "14.2.35",
+    "next-themes": "^0.4.6",
+    "postgres": "^3.4.9",
+    "react": "^18",
+    "react-dom": "^18",
+    "server-only": "^0.0.1",
+    "sonner": "^2.0.8",
+    "tailwind-merge": "^2.6.2",
+    "tailwindcss-animate": "^1.0.7",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@types/react": "^18",
+    "@types/react-dom": "^18",
+    "@typescript-eslint/eslint-plugin": "^8.74.0",
+    "@typescript-eslint/parser": "^8.74.0",
+    "dotenv": "^18.0.10",
+    "drizzle-kit": "^0.31.11",
+    "eslint": "^8",
+    "eslint-config-next": "14.2.35",
+    "postcss": "^8",
+    "tailwindcss": "^3.4.1",
+    "typescript": "^5"
+  },
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=20"
+  }
+}

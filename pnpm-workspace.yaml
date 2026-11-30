@@ -1,0 +1,6 @@
+allowBuilds:
+  '@clerk/shared': false
+  esbuild: true
+minimumReleaseAgeExclude:
+  - '@clerk/backend@2.34.0'
+  - '@clerk/nextjs@6.39.10'
