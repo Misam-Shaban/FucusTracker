@@ -15,10 +15,14 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
+import type { Role } from '@/lib/db/schema';
+
 export type NavItem = {
   title: string;
   href: string;
   icon: LucideIcon;
+  /** Roles that may see this link. Omitted = everyone. (03-roles-permissions.md) */
+  roles?: readonly Role[];
 };
 
 export type NavGroup = {
@@ -26,7 +30,10 @@ export type NavGroup = {
   items: NavItem[];
 };
 
-// Role-based filtering is added once roles exist (Phase 1+), per 03-roles-permissions.md.
+const MANAGERS: readonly Role[] = ['admin', 'manager'];
+const ADMINS: readonly Role[] = ['admin'];
+
+/** Full nav tree. Use `getNavGroups(role)` to render — never this list directly. */
 export const NAV_GROUPS: NavGroup[] = [
   { items: [{ title: 'Dashboard', href: '/', icon: LayoutDashboard }] },
   {
@@ -54,19 +61,31 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     title: 'Team',
     items: [
-      { title: 'Users', href: '/team/users', icon: Users },
-      { title: 'TimeSheet Approvals', href: '/team/timesheet-approvals', icon: CheckSquare },
+      { title: 'Users', href: '/team/users', icon: Users, roles: MANAGERS },
+      { title: 'TimeSheet Approvals', href: '/team/timesheet-approvals', icon: CheckSquare, roles: MANAGERS },
     ],
   },
   {
     title: 'Settings',
     items: [
-      { title: 'Organization', href: '/settings/org', icon: Settings },
+      { title: 'Organization', href: '/settings/org', icon: Settings, roles: ADMINS },
       { title: 'Profile', href: '/settings/profile', icon: UserCog },
       { title: 'Desktop Agent', href: '/settings/desktop-agent', icon: KeyRound },
     ],
   },
 ];
+
+/**
+ * Nav visible to `role`: hides links the role can't use and drops groups left
+ * empty (e.g. "Team" for employees). UI convenience only — pages and APIs
+ * still enforce access server-side.
+ */
+export function getNavGroups(role: Role): NavGroup[] {
+  return NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => !item.roles || item.roles.includes(role)),
+  })).filter((group) => group.items.length > 0);
+}
 
 /** `/` matches exactly; everything else matches by segment prefix. */
 export function isNavItemActive(pathname: string, href: string): boolean {

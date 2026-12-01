@@ -27,6 +27,7 @@ import { formatDuration } from '@/lib/time';
 import { BudgetBar, ColorDot, ProjectStatusBadge } from './ProjectBadges';
 import { ProjectFormDialog } from './ProjectFormDialog';
 import { ProjectMembersPanel } from './ProjectMembersPanel';
+import { DetailPageSkeleton } from '@/components/layout/page-skeletons';
 
 /** Detail: stats, members, recent entries (modules/projects.md §7). */
 export function ProjectDetailView({ projectId, actorId }: { projectId: string; actorId: string }) {
@@ -36,7 +37,7 @@ export function ProjectDetailView({ projectId, actorId }: { projectId: string; a
   const [archiving, setArchiving] = useState(false);
   const [pending, setPending] = useState(false);
 
-  if (isLoading) return <p className="text-sm text-muted-foreground">Loading project…</p>;
+  if (isLoading) return <DetailPageSkeleton label="Loading project…" />;
   if (error || !project) {
     return <p className="text-sm text-destructive">{error?.message ?? 'Project not found'}</p>;
   }

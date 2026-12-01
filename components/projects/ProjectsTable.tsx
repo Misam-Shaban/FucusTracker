@@ -1,7 +1,7 @@
 'use client';
 
 import { format, parseISO } from 'date-fns';
-import { LayoutGrid, List, Plus, Search } from 'lucide-react';
+import { FolderKanban, LayoutGrid, List, Plus, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
@@ -30,6 +30,8 @@ import type { ProjectListItem } from '@/types/team';
 import { BudgetBar, ColorDot, ProjectStatusBadge } from './ProjectBadges';
 import { ProjectCard } from './ProjectCard';
 import { ProjectFormDialog } from './ProjectFormDialog';
+import { TableSkeleton } from '@/components/layout/page-skeletons';
+import { EmptyState } from '@/components/layout/empty-state';
 
 type StatusFilter = ProjectStatus | 'all';
 type SortKey = 'name' | 'hours' | 'created';
@@ -61,11 +63,14 @@ export function ProjectsTable({ actor }: { actor: { id: string; role: Role } }) 
       .sort(SORTERS[sort]);
   }, [data, query, status, sort]);
 
-  const emptyMessage = data?.length
-    ? 'No projects match these filters.'
+  const empty = data?.length
+    ? { title: 'No projects match these filters.', description: 'Try a different search or status.' }
     : canCreate
-      ? 'No projects yet. Create the first one.'
-      : 'You are not assigned to any projects yet.';
+      ? { title: 'No projects found.', description: 'Create one to get started.' }
+      : {
+          title: 'You are not assigned to any projects yet.',
+          description: 'Ask your manager to add you to a project.',
+        };
 
   return (
     <div className="space-y-4">
@@ -133,11 +138,11 @@ export function ProjectsTable({ actor }: { actor: { id: string; role: Role } }) 
       </div>
 
       {isLoading ? (
-        <p className="py-10 text-center text-sm text-muted-foreground">Loading projects…</p>
+        <TableSkeleton rows={5} cols={6} />
       ) : error ? (
         <p className="py-10 text-center text-sm text-destructive">{error.message}</p>
       ) : rows.length === 0 ? (
-        <p className="rounded-lg border py-10 text-center text-sm text-muted-foreground">{emptyMessage}</p>
+        <EmptyState icon={FolderKanban} title={empty.title} description={empty.description} />
       ) : view === 'grid' ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {rows.map((p) => (

@@ -6,21 +6,28 @@ import * as React from 'react';
 
 import { cn } from '@/lib/utils';
 
-/** Right-side drawer built on Radix Dialog (focus trap, Esc, overlay click). */
+/** Side drawer built on Radix Dialog (focus trap, Esc, overlay click). Right by default. */
 const Sheet = DialogPrimitive.Root;
 const SheetClose = DialogPrimitive.Close;
 
+const SIDE_CLASSES = {
+  right:
+    'right-0 border-l sm:max-w-3xl data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right',
+  left: 'left-0 max-w-xs border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left',
+} as const;
+
 const SheetContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { side?: keyof typeof SIDE_CLASSES }
+>(({ className, children, side = 'right', ...props }, ref) => (
   <DialogPrimitive.Portal>
     <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/60 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        'fixed inset-y-0 right-0 z-50 flex h-full w-full flex-col border-l bg-background shadow-lg duration-200 sm:max-w-3xl',
-        'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right',
+        'fixed inset-y-0 z-50 flex h-full w-full flex-col bg-background shadow-lg duration-200',
+        'data-[state=open]:animate-in data-[state=closed]:animate-out',
+        SIDE_CLASSES[side],
         className,
       )}
       {...props}

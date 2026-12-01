@@ -8,6 +8,7 @@ import type { ApprovalHistoryAction } from '@/types/timesheet';
 import { formatDateTime, personName, weekRangeLabel } from './approval-format';
 import { Pagination } from './Pagination';
 import { UserAvatar } from './UserAvatar';
+import { TableSkeleton } from '@/components/layout/page-skeletons';
 
 const ACTION_META: Record<
   ApprovalHistoryAction,
@@ -28,7 +29,7 @@ export function ApprovalHistoryTab({
 }) {
   const { data, isLoading, error } = useApprovalHistory(page);
 
-  if (isLoading) return <p className="py-12 text-center text-sm text-muted-foreground">Loading history…</p>;
+  if (isLoading) return <TableSkeleton rows={5} cols={3} />;
   if (error) return <p className="py-12 text-center text-sm text-destructive">{error.message}</p>;
   if (!data || data.items.length === 0) {
     return (

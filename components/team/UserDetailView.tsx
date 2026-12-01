@@ -14,6 +14,7 @@ import { DeactivateUserDialog } from './DeactivateUserDialog';
 import { EditUserDialog } from './EditUserDialog';
 import { UserAvatar } from './UserAvatar';
 import { UserRoleBadge, UserStatusBadge } from './UserBadges';
+import { DetailPageSkeleton } from '@/components/layout/page-skeletons';
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -25,7 +26,7 @@ export function UserDetailView({ userId, actorId }: { userId: string; actorId: s
   const [editOpen, setEditOpen] = useState(false);
   const [toggleOpen, setToggleOpen] = useState(false);
 
-  if (isLoading) return <p className="text-sm text-muted-foreground">Loading profile…</p>;
+  if (isLoading) return <DetailPageSkeleton label="Loading profile…" />;
   if (error || !user) {
     return <p className="text-sm text-destructive">{error?.message ?? 'User not found'}</p>;
   }

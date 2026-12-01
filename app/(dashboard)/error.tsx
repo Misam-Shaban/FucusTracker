@@ -1,0 +1,8 @@
+'use client';
+
+import { ErrorState } from '@/components/layout/error-state';
+
+/** Errors inside the app shell: sidebar/header stay usable. */
+export default function DashboardError(props: { error: Error & { digest?: string }; reset: () => void }) {
+  return <ErrorState {...props} />;
+}

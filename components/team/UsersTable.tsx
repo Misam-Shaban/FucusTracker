@@ -37,6 +37,7 @@ import { EditUserDialog } from './EditUserDialog';
 import { InviteUserDialog } from './InviteUserDialog';
 import { UserAvatar } from './UserAvatar';
 import { UserRoleBadge, UserStatusBadge } from './UserBadges';
+import { TableRowsSkeleton } from '@/components/layout/page-skeletons';
 
 type StatusFilter = 'all' | 'active' | 'inactive';
 
@@ -108,7 +109,7 @@ export function UsersTable({ actor }: { actor: { id: string; role: Role } }) {
           </TableHeader>
           <TableBody>
             {isLoading ? (
-              <EmptyRow cols={isAdmin ? 7 : 6}>Loading users…</EmptyRow>
+              <TableRowsSkeleton cols={isAdmin ? 7 : 6} />
             ) : error ? (
               <EmptyRow cols={isAdmin ? 7 : 6} className="text-destructive">
                 {error.message}
@@ -118,8 +119,8 @@ export function UsersTable({ actor }: { actor: { id: string; role: Role } }) {
                 {data?.length
                   ? 'No users match these filters.'
                   : isAdmin
-                    ? 'No users yet. Invite your first teammate.'
-                    : 'No one reports to you yet.'}
+                    ? 'No users found. Invite your first teammate to get started.'
+                    : 'No one reports to you yet. Invite an employee to build your team.'}
               </EmptyRow>
             ) : (
               rows.map((u) => (

@@ -26,6 +26,7 @@ import type { ApprovalQueueItem } from '@/types/timesheet';
 
 import { formatDateTime, personName, weekRangeLabel } from './approval-format';
 import { UserAvatar } from './UserAvatar';
+import { TableRowsSkeleton } from '@/components/layout/page-skeletons';
 
 /** Only submitted rows the viewer may approve can be selected for bulk approve. */
 export function isSelectable(item: ApprovalQueueItem): boolean {
@@ -101,7 +102,7 @@ export function ApprovalsTable({
         </TableHeader>
         <TableBody>
           {isLoading ? (
-            <MessageRow>Loading timesheets…</MessageRow>
+            <TableRowsSkeleton cols={8} />
           ) : error ? (
             <MessageRow className="text-destructive">{error.message}</MessageRow>
           ) : items.length === 0 ? (

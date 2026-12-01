@@ -1,4 +1,5 @@
 import { OrganizationList } from '@clerk/nextjs';
+import { Building2 } from 'lucide-react';
 
 export const metadata = { title: 'Select organization' };
 
@@ -9,10 +10,29 @@ export const metadata = { title: 'Select organization' };
  */
 export default function SelectOrgPage() {
   return (
-    <OrganizationList
-      hidePersonal
-      afterSelectOrganizationUrl="/"
-      afterCreateOrganizationUrl="/"
-    />
+    <div className="flex w-full max-w-md flex-col items-center gap-6">
+      <div className="space-y-2 text-center">
+        <div className="mx-auto flex size-10 items-center justify-center rounded-full bg-background shadow-sm ring-1 ring-border">
+          <Building2 className="size-5 text-muted-foreground" aria-hidden />
+        </div>
+        <h1 className="text-2xl font-semibold tracking-tight">Choose an organization</h1>
+        <p className="text-sm text-muted-foreground">
+          Select the workspace you want to open. If you were invited, accept the invitation below.
+        </p>
+      </div>
+      <OrganizationList
+        hidePersonal
+        afterSelectOrganizationUrl="/"
+        afterCreateOrganizationUrl="/"
+        appearance={{
+          elements: {
+            rootBox: 'w-full',
+            cardBox: 'w-full shadow-sm border border-border',
+            card: 'w-full shadow-none border-0',
+            header: 'hidden',
+          },
+        }}
+      />
+    </div>
   );
 }
