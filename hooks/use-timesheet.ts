@@ -51,6 +51,7 @@ export function useInvalidateTimesheet() {
         qk.timesheetApprovals.all(),
         ['team-timesheet'],
         ['team-member-entries'],
+        qk.dashboard.all(),
       ] as const;
       await Promise.all(
         [...keys, ...prefixes].map((queryKey) => queryClient.invalidateQueries({ queryKey })),

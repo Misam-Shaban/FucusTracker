@@ -1,11 +1,10 @@
+import { DashboardRouter } from '@/components/dashboard/DashboardRouter';
+import { getCurrentUser } from '@/lib/auth';
+
 export const metadata = { title: 'Dashboard' };
 
-/** Placeholder — role-based dashboard built in Phase 6 (modules/dashboard.md). */
-export default function DashboardPage() {
-  return (
-    <div className="space-y-1">
-      <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
-      <p className="text-sm text-muted-foreground">Coming in Phase 6.</p>
-    </div>
-  );
+/** Role-based home (modules/dashboard.md). Role comes from the DB row, never the client. */
+export default async function DashboardPage() {
+  const user = await getCurrentUser();
+  return <DashboardRouter role={user.role} />;
 }

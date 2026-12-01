@@ -49,6 +49,19 @@ export const qk = {
   },
   users: () => ['users'] as const,
   user: (id: string) => ['user', id] as const,
-  notifications: () => ['notifications'] as const,
+  notifications: {
+    /** Prefix: every notification list + the unread count. */
+    all: () => ['notifications'] as const,
+    count: () => ['notifications', 'count'] as const,
+    lists: () => ['notifications', 'list'] as const,
+    list: (f: Filters) => ['notifications', 'list', f] as const,
+  },
+  dashboard: {
+    /** Prefix for invalidating every dashboard view after a mutation. */
+    all: () => ['dashboard'] as const,
+    employee: () => ['dashboard', 'employee'] as const,
+    manager: () => ['dashboard', 'manager'] as const,
+    admin: () => ['dashboard', 'admin'] as const,
+  },
   settings: { org: () => ['settings-org'] as const },
 };

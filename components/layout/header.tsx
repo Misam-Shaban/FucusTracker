@@ -1,6 +1,6 @@
 import { UserButton } from '@clerk/nextjs';
 
-import { NotificationBell } from './notification-bell';
+import { NotificationBell } from './NotificationBell';
 import { TimerWidget } from './timer-widget';
 
 export function Header() {

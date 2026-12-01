@@ -67,7 +67,9 @@ export function useAttendanceAction<TVars, TData>(
     },
     onSuccess: () =>
       Promise.all(
-        qk.attendance.prefixes().map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+        [...qk.attendance.prefixes(), qk.dashboard.all()].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
       ),
   });
 }
