@@ -39,3 +39,8 @@ next-env.d.ts
 .env
 .env*.local
 !.env.example
+
+# Claude Code local tooling (settings.json / CLAUDE.md stay tracked)
+.claude/skills/
+.claude/plugins/
+.claude/cache/
