@@ -66,7 +66,22 @@ export async function canApproveTimesheet(
   return false;
 }
 
-// ─── Projects (modules/projects.md §2) ──────────────────────────────────────
+// ─── Attendance (modules/attendance.md §2, §9) ──────────────────────────────
+
+/**
+ * Correct attendance: Admin → anyone in the org (incl. self); Manager → direct
+ * reports only ("Manager corrects own record → blocked, must use Admin");
+ * Employee → never (they request a correction).
+ */
+export async function canCorrectAttendance(actor: Actor, targetUserId: string): Promise<boolean> {
+  if (actor.role === 'admin') return isUserInOrg(actor.organizationId, targetUserId);
+  if (actor.role === 'manager') {
+    return isDirectReport(actor.id, targetUserId, actor.organizationId);
+  }
+  return false;
+}
+
+// ─── Projects (modules/projects.md §2)──────────────────────────────────────
 
 type ProjectRef = Pick<Project, 'id' | 'organizationId' | 'createdBy'>;
 

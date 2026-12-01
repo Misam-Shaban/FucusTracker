@@ -32,9 +32,20 @@ export const qk = {
     screenshots: (f: Filters) => ['reports-screenshots', f] as const,
   },
   attendance: {
-    calendar: (m: string) => ['attendance-calendar', m] as const,
+    /** `userId` '' = self. */
+    calendar: (m: string, userId = '') => ['attendance-calendar', m, userId] as const,
+    today: () => ['attendance-clock', 'today'] as const,
     timeClock: (d: string) => ['attendance-clock', d] as const,
-    awayTime: (d: string) => ['attendance-away', d] as const,
+    awayTime: (f: Filters) => ['attendance-away', f] as const,
+    holidays: (year: number) => ['attendance-holidays', year] as const,
+    /** Prefixes for invalidating everything attendance-related after a mutation. */
+    prefixes: () =>
+      [
+        ['attendance-calendar'],
+        ['attendance-clock'],
+        ['attendance-away'],
+        ['attendance-holidays'],
+      ] as const,
   },
   users: () => ['users'] as const,
   user: (id: string) => ['user', id] as const,

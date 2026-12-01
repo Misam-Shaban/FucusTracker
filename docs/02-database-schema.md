@@ -317,7 +317,7 @@ Indexes: `(user_id)`, `(key_hash)` unique
 | organization_id | TEXT | |
 | actor_id | TEXT | |
 | action | TEXT | 'timesheet.unlock', 'user.role_change', 'entry.delete_by_manager', etc. |
-| target_type | TEXT | 'timesheet' \| 'user' \| 'time_entry' |
+| target_type | TEXT | 'timesheet' \| 'user' \| 'time_entry' \| 'attendance_record' |
 | target_id | TEXT | |
 | metadata | JSONB NULL | |
 | created_at | TIMESTAMPTZ | |

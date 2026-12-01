@@ -17,7 +17,7 @@ export const NOTIFICATION_TYPES = [
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
-export const AUDIT_TARGET_TYPES = ['timesheet', 'user', 'time_entry'] as const;
+export const AUDIT_TARGET_TYPES = ['timesheet', 'user', 'time_entry', 'attendance_record'] as const;
 export type AuditTargetType = (typeof AUDIT_TARGET_TYPES)[number];
 
 export type JsonObject = { [key: string]: unknown };

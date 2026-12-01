@@ -8,7 +8,8 @@
  * 2. Backfills real Clerk members into `users` (same logic as the webhook).
  * 3. Seeds demo users (1 admin, 1 manager, 2 employees), 2 projects + members,
  *    5 timesheets (draft / 2× submitted / approved / rejected) with entries across
- *    the last three weeks + matching approval audit rows (history tab), 4 default activity categories + rules, 1 holiday.
+ *    the last three weeks + matching approval audit rows (history tab), 4 default activity categories + rules, 1 holiday,
+ *    current-week attendance (on time / late / half day / absent) + 1 manual away entry.
  *
  * Demo users have synthetic IDs (`user_seed_*`) and cannot sign in.
  */
@@ -27,13 +28,22 @@ import {
   upsertOrganization,
   type ClerkOrgInfo,
 } from '@/lib/clerk-sync';
+import {
+  computeClockInStatus,
+  computeClockOutStatus,
+  computeEarlyMinutes,
+  computeWorkedSeconds,
+  expectedWorkSeconds,
+} from '@/lib/attendance';
 import type { Database } from '@/lib/db';
 import * as schema from '@/lib/db/schema';
 import { getWeekStart, getWeekStartDateKey, toDateKey } from '@/lib/week';
 
 const {
   activityCategories,
+  attendanceRecords,
   auditLogs,
+  awayEntries,
   categoryRules,
   holidays,
   projectMembers,
@@ -492,6 +502,76 @@ async function main() {
         .values({ organizationId: org.id, name: 'Company Foundation Day', date: holidayDate })
         .onConflictDoNothing({ target: [holidays.organizationId, holidays.date] });
 
+      // 7. Attendance for the current week (Mon → today) + one manual away entry.
+      //    Patterns: on time, late, half day, one computed absence (no row), and
+      //    today = clocked in only. Re-run safe: rows are upserted per (user, date).
+      const [orgSettings] = await tx
+        .select()
+        .from(schema.organizations)
+        .where(eq(schema.organizations.id, org.id));
+      if (!orgSettings) throw new Error('Organization row missing');
+      type Shift = [string, string] | null; // null = no record (computed absent)
+      const PATTERNS: Record<string, Shift[]> = {
+        [SEED_USERS.admin.id]: [['08:55', '18:05'], ['08:50', '18:00'], ['09:00', '18:10'], ['08:58', '18:00'], ['09:02', '17:55']],
+        [SEED_USERS.manager.id]: [['09:05', '18:10'], ['09:40', '18:30'], ['09:00', '18:00'], ['09:10', '18:05'], ['09:00', '17:30']],
+        [SEED_USERS.employee1.id]: [['09:00', '17:45'], ['09:25', '18:00'], null, ['09:05', '18:00'], ['09:00', '18:00']],
+        [SEED_USERS.employee2.id]: [['08:30', '17:30'], ['08:30', '17:30'], ['08:30', '12:00'], ['08:35', '17:30'], ['08:30', '17:30']],
+      };
+      const expected = expectedWorkSeconds(orgSettings);
+      let attendanceCount = 0;
+      for (const [userId, shifts] of Object.entries(PATTERNS)) {
+        for (const [dayIdx, dayKey] of weekdayKeys(currentWeekKey, tz).entries()) {
+          const shift = shifts[dayIdx];
+          if (dayKey > todayKey || !shift) continue;
+          const clockInAt = at(dayKey, shift[0], tz);
+          if (clockInAt > now) continue;
+          const inStatus = computeClockInStatus(clockInAt, dayKey, tz, orgSettings, {
+            isWorkingDay: true,
+            isHoliday: false,
+          });
+          const outAt = at(dayKey, shift[1], tz);
+          const clockOutAt = dayKey < todayKey && outAt <= now ? outAt : null;
+          const worked = clockOutAt ? computeWorkedSeconds(clockInAt, clockOutAt, dayKey, tz, orgSettings) : 0;
+          const values = {
+            organizationId: org.id,
+            clockInAt,
+            clockOutAt,
+            lateMinutes: inStatus.lateMinutes,
+            earlyMinutes: clockOutAt ? computeEarlyMinutes(clockOutAt, dayKey, tz, orgSettings, true) : 0,
+            totalWorkedSeconds: worked,
+            status: clockOutAt
+              ? computeClockOutStatus(inStatus.status, worked, expected, { isWorkingDay: true, isHoliday: false })
+              : inStatus.status,
+            notes: null,
+            correctedBy: null,
+          };
+          await tx
+            .insert(attendanceRecords)
+            .values({ userId, recordDate: dayKey, ...values })
+            .onConflictDoUpdate({
+              target: [attendanceRecords.userId, attendanceRecords.recordDate],
+              set: values,
+            });
+          attendanceCount += 1;
+        }
+      }
+      const awayDay = weekdayKeys(currentWeekKey, tz).filter((d) => d < todayKey).at(-1);
+      if (awayDay) {
+        await tx
+          .delete(awayEntries)
+          .where(and(eq(awayEntries.userId, SEED_USERS.employee1.id), eq(awayEntries.entryDate, awayDay)));
+        await tx.insert(awayEntries).values({
+          organizationId: org.id,
+          userId: SEED_USERS.employee1.id,
+          entryDate: awayDay,
+          startTime: at(awayDay, '16:00', tz),
+          endTime: at(awayDay, '16:30', tz),
+          durationSeconds: 1800,
+          reason: 'meeting',
+          notes: 'Client call (seed)',
+        });
+      }
+
       return {
         tz,
         realMembers,
@@ -501,6 +581,7 @@ async function main() {
         categories: cats.length,
         ruleCount,
         holidayDate,
+        attendanceCount,
       };
     });
 
@@ -519,6 +600,9 @@ async function main() {
     console.log(`Time entries: ${summary.entryCount}`);
     console.log(`Activity categories: ${summary.categories} (new rules: ${summary.ruleCount})`);
     console.log(`Holiday: Company Foundation Day on ${summary.holidayDate}`);
+    console.log(
+      `Attendance (current week, Mon → today): ${summary.attendanceCount} records · today = clocked in only`,
+    );
     console.log('Seed complete.');
   } finally {
     await client.end();
