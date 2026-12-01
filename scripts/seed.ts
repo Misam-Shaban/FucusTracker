@@ -9,7 +9,9 @@
  * 3. Seeds demo users (1 admin, 1 manager, 2 employees), 2 projects + members,
  *    5 timesheets (draft / 2× submitted / approved / rejected) with entries across
  *    the last three weeks + matching approval audit rows (history tab), 4 default activity categories + rules, 1 holiday,
- *    current-week attendance (on time / late / half day / absent) + 1 manual away entry.
+ *    current-week attendance (on time / late / half day / absent) + 1 manual away entry,
+ *    ~6 days of desktop-agent activity samples (manager + employees), 1 screenshot
+ *    metadata row (no file in Storage) and a dev agent API key (printed once).
  *
  * Demo users have synthetic IDs (`user_seed_*`) and cannot sign in.
  */
@@ -17,7 +19,7 @@ import { createClerkClient } from '@clerk/backend';
 import { addMonths, format } from 'date-fns';
 import { fromZonedTime } from 'date-fns-tz';
 import { config } from 'dotenv';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, like, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 
@@ -28,6 +30,8 @@ import {
   upsertOrganization,
   type ClerkOrgInfo,
 } from '@/lib/clerk-sync';
+import { createCategoryMatcher } from '@/lib/agent/category-assign';
+import { generateAgentKey } from '@/lib/agent/keys';
 import {
   computeClockInStatus,
   computeClockOutStatus,
@@ -41,6 +45,8 @@ import { getWeekStart, getWeekStartDateKey, toDateKey } from '@/lib/week';
 
 const {
   activityCategories,
+  activitySamples,
+  agentApiKeys,
   attendanceRecords,
   auditLogs,
   awayEntries,
@@ -48,6 +54,7 @@ const {
   holidays,
   projectMembers,
   projects,
+  screenshots,
   timeEntries,
   timesheets,
   users,
@@ -143,6 +150,46 @@ const DEFAULT_CATEGORIES = [
   },
 ] as const;
 
+/** [app, domain, window title, weight] — what the fake desktop agent "sees". */
+const ACTIVITY_PROFILE: ReadonlyArray<readonly [string, string | null, string, number]> = [
+  ['Code.exe', null, 'index.ts — focus-tracker — Visual Studio Code', 30],
+  ['chrome.exe', 'github.com', 'Pull request #42 · focus-tracker · GitHub', 12],
+  ['chrome.exe', 'stackoverflow.com', 'TypeScript generic constraints - Stack Overflow', 6],
+  ['slack.exe', null, 'Slack | #engineering', 10],
+  ['ms-teams.exe', null, 'Daily standup | Microsoft Teams', 5],
+  ['chrome.exe', 'mail.google.com', 'Inbox (3) - Gmail', 6],
+  ['Figma.exe', null, 'Dashboard redesign – Figma', 8],
+  ['chrome.exe', 'docs.google.com', 'Sprint notes - Google Docs', 6],
+  ['explorer.exe', null, 'File Explorer', 3],
+  ['chrome.exe', 'youtube.com', 'Conference talk - YouTube', 4],
+  ['chrome.exe', 'reddit.com', 'r/programming', 3],
+];
+
+/** Small deterministic PRNG (mulberry32) so re-seeding produces the same data. */
+function prng(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function pickWeighted<T extends readonly [string, string | null, string, number]>(rows: readonly T[], r: number): T {
+  const total = rows.reduce((a, row) => a + row[3], 0);
+  let x = r * total;
+  for (const row of rows) {
+    x -= row[3];
+    if (x < 0) return row;
+  }
+  return rows[rows.length - 1] as T;
+}
+
+const SEED_AGENT_DEVICE = 'Seed dev key';
+const SEED_SCREENSHOT_FILE = 'seed-placeholder.jpg';
+
 const DESCRIPTIONS = [
   'Sprint planning and ticket grooming',
   'Implemented API endpoints',
@@ -204,6 +251,10 @@ async function backfillClerkMembers(
 /** UTC instant for a local wall-clock time on a `yyyy-MM-dd` date. */
 const at = (dateKey: string, hhmm: string, tz: string) =>
   fromZonedTime(`${dateKey}T${hhmm}:00`, tz);
+
+/** Calendar-date arithmetic on a `yyyy-MM-dd` key. */
+const addDaysKey = (key: string, days: number) =>
+  toDateKey(new Date(at(key, '12:00', 'UTC').getTime() + days * 86_400_000), 'UTC');
 
 /** `yyyy-MM-dd` keys for Mon–Fri of the week starting at `weekStartKey`. */
 function weekdayKeys(weekStartKey: string, tz: string): string[] {
@@ -572,6 +623,110 @@ async function main() {
         });
       }
 
+      // 8. Desktop agent: activity samples, 1 screenshot row (metadata only), dev API key.
+      const activityUsers = [SEED_USERS.manager.id, SEED_USERS.employee1.id, SEED_USERS.employee2.id];
+      const sampleDays: string[] = [];
+      for (let back = 6; back >= 0; back -= 1) {
+        const key = toDateKey(new Date(now.getTime() - back * 86_400_000), tz);
+        const dow = at(key, '12:00', tz).getUTCDay();
+        if (dow !== 0 && dow !== 6) sampleDays.push(key);
+      }
+      const firstDay = sampleDays[0] ?? todayKey;
+      await tx
+        .delete(activitySamples)
+        .where(
+          and(
+            inArray(activitySamples.userId, activityUsers),
+            gte(activitySamples.sampleAt, at(addDaysKey(firstDay, -7), '00:00', tz)),
+          ),
+        );
+      const rules = await tx
+        .select({
+          categoryId: categoryRules.categoryId,
+          matchType: categoryRules.matchType,
+          matchValue: categoryRules.matchValue,
+          createdAt: categoryRules.createdAt,
+        })
+        .from(categoryRules)
+        .where(eq(categoryRules.organizationId, org.id));
+      const assign = createCategoryMatcher(rules);
+
+      const sampleRows: (typeof activitySamples.$inferInsert)[] = [];
+      activityUsers.forEach((userId, ui) => {
+        const rand = prng(1234 + ui * 97);
+        for (const day of sampleDays) {
+          for (const [startHm, endHm] of [
+            ['09:30', '12:30'],
+            ['13:30', '17:00'],
+          ] as const) {
+            let t = at(day, startHm, tz).getTime();
+            const end = Math.min(at(day, endHm, tz).getTime(), now.getTime());
+            while (t < end) {
+              const [app, domain, title] = pickWeighted(ACTIVITY_PROFILE, rand());
+              const minutes = 5 + Math.floor(rand() * 30);
+              for (let m = 0; m < minutes && t < end; m += 1, t += 60_000) {
+                const idle = rand() < 0.08;
+                const idleSeconds = idle ? 45 + Math.floor(rand() * 16) : Math.floor(rand() * 8);
+                sampleRows.push({
+                  organizationId: org.id,
+                  userId,
+                  sampleAt: new Date(t),
+                  activeApp: app,
+                  activeDomain: domain,
+                  activeWindowTitle: title,
+                  isIdle: idle,
+                  idleSeconds,
+                  categoryId: assign({ app, domain, title }),
+                });
+              }
+            }
+          }
+        }
+      });
+      for (let i = 0; i < sampleRows.length; i += 1000) {
+        await tx.insert(activitySamples).values(sampleRows.slice(i, i + 1000)).onConflictDoNothing();
+      }
+
+      // One screenshot metadata row (no file uploaded → gallery shows "Image unavailable").
+      const shotUser = SEED_USERS.employee1.id;
+      await tx
+        .delete(screenshots)
+        .where(and(eq(screenshots.userId, shotUser), like(screenshots.storagePath, `%/${SEED_SCREENSHOT_FILE}`)));
+      const shotDay = sampleDays.filter((d) => d < todayKey).at(-1) ?? firstDay;
+      const capturedAt = at(shotDay, '11:00', tz);
+      const [shotSample] = await tx
+        .select({ id: activitySamples.id })
+        .from(activitySamples)
+        .where(and(eq(activitySamples.userId, shotUser), eq(activitySamples.sampleAt, capturedAt)))
+        .limit(1);
+      await tx.insert(screenshots).values({
+        organizationId: org.id,
+        userId: shotUser,
+        capturedAt,
+        storagePath: `${org.id}/${shotUser}/${shotDay}/${SEED_SCREENSHOT_FILE}`,
+        width: 1920,
+        height: 1080,
+        fileSizeBytes: 184_320,
+        activitySampleId: shotSample?.id ?? null,
+      });
+
+      // Dev agent API key for Ali Raza (rotated on every seed run; plaintext printed below).
+      let agentKey: string | null = null;
+      if (process.env.AGENT_API_KEY_SECRET) {
+        await tx
+          .delete(agentApiKeys)
+          .where(and(eq(agentApiKeys.userId, shotUser), eq(agentApiKeys.deviceName, SEED_AGENT_DEVICE)));
+        const generated = generateAgentKey();
+        await tx.insert(agentApiKeys).values({
+          organizationId: org.id,
+          userId: shotUser,
+          keyHash: generated.keyHash,
+          keyPrefix: generated.keyPrefix,
+          deviceName: SEED_AGENT_DEVICE,
+        });
+        agentKey = generated.key;
+      }
+
       return {
         tz,
         realMembers,
@@ -582,6 +737,9 @@ async function main() {
         ruleCount,
         holidayDate,
         attendanceCount,
+        sampleCount: sampleRows.length,
+        sampleDays,
+        agentKey,
       };
     });
 
@@ -603,6 +761,14 @@ async function main() {
     console.log(
       `Attendance (current week, Mon → today): ${summary.attendanceCount} records · today = clocked in only`,
     );
+    console.log(
+      `Activity samples: ${summary.sampleCount} (Sara, Ali, Hina · ${summary.sampleDays.join(', ')}) + 1 screenshot row (no file)`,
+    );
+    if (summary.agentKey) {
+      console.log(`Dev agent API key (Ali Raza, shown once — re-seed to rotate): ${summary.agentKey}`);
+    } else {
+      console.log('Dev agent API key: skipped (AGENT_API_KEY_SECRET not set)');
+    }
     console.log('Seed complete.');
   } finally {
     await client.end();

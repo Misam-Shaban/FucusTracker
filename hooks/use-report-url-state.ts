@@ -103,20 +103,17 @@ export function filterParams(s: ReportUrlState): URLSearchParams {
   return p;
 }
 
-export function useReportUrlState(defaults: { from: string; to: string }) {
+/**
+ * Returns `update(patch)` that merges a patch into the current query string
+ * (null/'' removes a key) via router.replace. Unless the patch sets `page`,
+ * any change resets pagination to page 1.
+ */
+export function useUrlUpdater() {
   const sp = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-
-  const state = useMemo(
-    () => parseReportUrl(sp, defaults),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- defaults are primitives
-    [sp, defaults.from, defaults.to],
-  );
-
-  /** Apply a patch (null/'' removes a key). Any change except `page` itself resets to page 1. */
-  const update = useCallback(
-    (patch: ReportUrlPatch) => {
+  return useCallback(
+    (patch: Record<string, string | null | undefined>) => {
       const next = new URLSearchParams(sp.toString());
       for (const [key, value] of Object.entries(patch)) {
         if (value === null || value === undefined || value === '') next.delete(key);
@@ -127,6 +124,17 @@ export function useReportUrlState(defaults: { from: string; to: string }) {
       router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     },
     [sp, router, pathname],
+  );
+}
+
+export function useReportUrlState(defaults: { from: string; to: string }) {
+  const sp = useSearchParams();
+  const update: (patch: ReportUrlPatch) => void = useUrlUpdater();
+
+  const state = useMemo(
+    () => parseReportUrl(sp, defaults),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- defaults are primitives
+    [sp, defaults.from, defaults.to],
   );
 
   return { state, update };

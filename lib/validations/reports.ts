@@ -25,7 +25,7 @@ export const SORT_DIRECTIONS = ['asc', 'desc'] as const;
 export type SortDirection = (typeof SORT_DIRECTIONS)[number];
 
 /** `a,b,c` (or repeated params, already joined) → deduped array; empty → undefined. */
-function csvList<T extends z.ZodType<string>>(item: T) {
+export function csvList<T extends z.ZodType<string>>(item: T) {
   return z.preprocess((v) => {
     if (v === undefined || v === null) return undefined;
     const parts = String(v)
@@ -56,7 +56,7 @@ export function rangeDays(from: string, to: string): number {
   return (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000 + 1;
 }
 
-function checkRange(d: { from: string; to: string }, ctx: z.RefinementCtx): void {
+export function checkRange(d: { from: string; to: string }, ctx: z.RefinementCtx): void {
   if (d.from > d.to) {
     ctx.addIssue({ code: 'custom', path: ['to'], message: 'Invalid date range' });
   } else if (rangeDays(d.from, d.to) > MAX_REPORT_RANGE_DAYS) {
