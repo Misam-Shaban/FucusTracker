@@ -22,6 +22,8 @@ export type ClerkUserInfo = {
 /** Invitation public metadata (copied by Clerk onto the membership). */
 export const membershipMetadataSchema = z.object({
   role: z.enum(ROLES).optional(),
+  /** Name typed by the inviter; used only if the Clerk profile has no name. */
+  fullName: z.string().min(1).max(80).optional(),
   managerId: z.string().min(1).optional(),
   department: z.string().max(50).optional(),
   designation: z.string().max(50).optional(),
@@ -178,7 +180,7 @@ export async function upsertMember(
   const values = {
     organizationId: org.id,
     email: user.email,
-    fullName: user.fullName,
+    fullName: user.fullName ?? metadata.fullName ?? null,
     avatarUrl: user.avatarUrl,
     role,
     managerId,

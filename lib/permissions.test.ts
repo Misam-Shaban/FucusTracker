@@ -12,6 +12,16 @@ vi.mock('@/lib/queries/users.queries', () => ({
   }),
 }));
 
+// projectId → userId → role in project
+const memberships: Record<string, Record<string, 'lead' | 'member'>> = {};
+
+vi.mock('@/lib/queries/project-members.queries', () => ({
+  getProjectMemberRole: vi.fn(
+    async (_orgId: string, projectId: string, userId: string) =>
+      memberships[projectId]?.[userId] ?? null,
+  ),
+}));
+
 // lib/permissions re-exports lib/auth, which pulls in Clerk + db; not needed here.
 vi.mock('@/lib/auth', () => ({
   getCurrentUser: vi.fn(),
@@ -20,6 +30,8 @@ vi.mock('@/lib/auth', () => ({
 
 const {
   canApproveTimesheet,
+  canEditProject,
+  canViewProject,
   canViewUser,
   hasRole,
   isDirectReport,
@@ -127,5 +139,34 @@ describe('canApproveTimesheet', () => {
 
   it('employee can never approve', async () => {
     expect(await canApproveTimesheet(employee, 'u_emp2')).toBe(false);
+  });
+});
+
+describe('project permissions', () => {
+  const project = { id: 'p1', organizationId: ORG, createdBy: 'u_admin' };
+
+  beforeEach(() => {
+    for (const k of Object.keys(memberships)) delete memberships[k];
+    memberships.p1 = { u_emp: 'member', u_mgr2: 'lead' };
+  });
+
+  it('canViewProject: admin/manager see all; employee only when member', async () => {
+    expect(await canViewProject(admin, project)).toBe(true);
+    expect(await canViewProject(manager, project)).toBe(true);
+    expect(await canViewProject(employee, project)).toBe(true);
+    expect(await canViewProject(employee, { ...project, id: 'p2' })).toBe(false);
+  });
+
+  it('canViewProject: never across orgs', async () => {
+    expect(await canViewProject(admin, { ...project, organizationId: OTHER_ORG })).toBe(false);
+  });
+
+  it('canEditProject: admin any; manager only creator or lead; employee never', async () => {
+    expect(await canEditProject(admin, project)).toBe(true);
+    expect(await canEditProject(manager, project)).toBe(false);
+    expect(await canEditProject(manager, { ...project, createdBy: 'u_mgr' })).toBe(true);
+    expect(await canEditProject(otherManager, project)).toBe(true); // lead
+    expect(await canEditProject(employee, project)).toBe(false);
+    expect(await canEditProject(admin, { ...project, organizationId: OTHER_ORG })).toBe(false);
   });
 });

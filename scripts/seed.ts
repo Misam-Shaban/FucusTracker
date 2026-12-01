@@ -53,6 +53,8 @@ const SEED_USERS = {
     fullName: 'Ayesha Khan',
     role: 'admin',
     designation: 'Operations Lead',
+    employeeId: 'FT-001',
+    phone: '+92 300 0000001',
   },
   manager: {
     id: 'user_seed_manager',
@@ -60,6 +62,8 @@ const SEED_USERS = {
     fullName: 'Sara Ahmed',
     role: 'manager',
     designation: 'Engineering Manager',
+    employeeId: 'FT-002',
+    phone: '+92 300 0000002',
   },
   employee1: {
     id: 'user_seed_employee_1',
@@ -67,6 +71,8 @@ const SEED_USERS = {
     fullName: 'Ali Raza',
     role: 'employee',
     designation: 'Software Engineer',
+    employeeId: 'FT-003',
+    phone: '+92 300 0000003',
   },
   employee2: {
     id: 'user_seed_employee_2',
@@ -74,6 +80,8 @@ const SEED_USERS = {
     fullName: 'Hina Malik',
     role: 'employee',
     designation: 'Product Designer',
+    employeeId: 'FT-004',
+    phone: '+92 300 0000004',
   },
 } as const;
 
@@ -226,6 +234,8 @@ async function main() {
           fullName: u.fullName,
           role: u.role,
           designation: u.designation,
+          employeeId: u.employeeId,
+          phone: u.phone,
           department: u.role === 'admin' ? 'Operations' : 'Engineering',
           managerId: u.role === 'employee' ? managerId : null,
           timezone: tz,

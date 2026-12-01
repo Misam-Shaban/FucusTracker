@@ -1,7 +1,8 @@
 import 'server-only';
 
-import type { Role, User } from '@/lib/db/schema';
+import type { Project, ProjectMemberRole, Role, User } from '@/lib/db/schema';
 import { ForbiddenError } from '@/lib/errors';
+import { getProjectMemberRole } from '@/lib/queries/project-members.queries';
 import { getUserManagerId } from '@/lib/queries/users.queries';
 
 export { getCurrentUser, requireAuth, type CurrentUser } from '@/lib/auth';
@@ -62,4 +63,43 @@ export async function canApproveTimesheet(
     return isDirectReport(approver.id, timesheetUserId, approver.organizationId);
   }
   return false;
+}
+
+// ─── Projects (modules/projects.md §2) ──────────────────────────────────────
+
+type ProjectRef = Pick<Project, 'id' | 'organizationId' | 'createdBy'>;
+
+/** Pure rule: admin/manager see every project in the org; employees only their own. */
+export function projectVisibleTo(viewer: Actor, isMember: boolean): boolean {
+  return viewer.role === 'admin' || viewer.role === 'manager' || isMember;
+}
+
+/** Pure rule: admin edits any; manager edits projects they created or lead. */
+export function projectEditableBy(
+  actor: Actor,
+  project: Pick<Project, 'createdBy'>,
+  actorRoleInProject: ProjectMemberRole | null,
+): boolean {
+  if (actor.role === 'admin') return true;
+  if (actor.role === 'manager') {
+    return project.createdBy === actor.id || actorRoleInProject === 'lead';
+  }
+  return false;
+}
+
+export async function canViewProject(viewer: Actor, project: ProjectRef): Promise<boolean> {
+  if (project.organizationId !== viewer.organizationId) return false;
+  if (viewer.role !== 'employee') return true;
+  const role = await getProjectMemberRole(viewer.organizationId, project.id, viewer.id);
+  return projectVisibleTo(viewer, role !== null);
+}
+
+/** Edit / archive / manage members. */
+export async function canEditProject(actor: Actor, project: ProjectRef): Promise<boolean> {
+  if (project.organizationId !== actor.organizationId) return false;
+  if (actor.role === 'admin') return true;
+  if (actor.role !== 'manager') return false;
+  if (project.createdBy === actor.id) return true;
+  const role = await getProjectMemberRole(actor.organizationId, project.id, actor.id);
+  return projectEditableBy(actor, project, role);
 }
