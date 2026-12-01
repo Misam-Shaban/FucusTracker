@@ -24,6 +24,7 @@ import { TimesheetWeekTotals } from './timesheet-week-totals';
  * Weekly grid: rows = projects, cols = Mon–Sun (modules/timesheet.md §7.4).
  * Clicking a cell opens the entry form prefilled with that project + date.
  * Day headers link to the daily list, where entries are edited / deleted.
+ * `readOnly` (approval review of someone else's week): no links, no clickable cells.
  */
 export function TimesheetWeekGrid({
   grid,
@@ -31,13 +32,16 @@ export function TimesheetWeekGrid({
   canEdit,
   weeklyCapacityHours,
   onCellClick,
+  readOnly = false,
 }: {
   grid: WeekGrid;
   today: string;
   canEdit: boolean;
   weeklyCapacityHours: number;
-  onCellClick: (projectId: string | null, date: string) => void;
+  onCellClick?: (projectId: string | null, date: string) => void;
+  readOnly?: boolean;
 }) {
+  const editable = canEdit && !readOnly;
   return (
     <div className="overflow-x-auto rounded-md border">
       <Table className="min-w-[720px]">
@@ -48,16 +52,23 @@ export function TimesheetWeekGrid({
               const date = parseISO(d);
               return (
                 <TableHead key={d} className="text-center">
-                  <Link
-                    href={`/track/timesheet/day/${d}`}
-                    className={cn(
-                      'inline-flex flex-col items-center rounded px-1.5 py-0.5 leading-tight hover:bg-accent',
-                      d === today && 'font-semibold text-foreground',
-                    )}
-                  >
-                    <span className="text-xs uppercase">{format(date, 'EEE')}</span>
-                    <span className="tabular-nums">{format(date, 'd')}</span>
-                  </Link>
+                  {readOnly ? (
+                    <span className="inline-flex flex-col items-center px-1.5 py-0.5 leading-tight">
+                      <span className="text-xs uppercase">{format(date, 'EEE')}</span>
+                      <span className="tabular-nums">{format(date, 'd')}</span>
+                    </span>
+                  ) : (
+                    <Link
+                      href={`/track/timesheet/day/${d}`}
+                      className={cn(
+                        'inline-flex flex-col items-center rounded px-1.5 py-0.5 leading-tight hover:bg-accent',
+                        d === today && 'font-semibold text-foreground',
+                      )}
+                    >
+                      <span className="text-xs uppercase">{format(date, 'EEE')}</span>
+                      <span className="tabular-nums">{format(date, 'd')}</span>
+                    </Link>
+                  )}
                 </TableHead>
               );
             })}
@@ -69,7 +80,7 @@ export function TimesheetWeekGrid({
             <TableRow>
               <TableCell colSpan={9} className="py-10 text-center text-sm text-muted-foreground">
                 No time logged this week.
-                {canEdit ? ' Click a day below or use “Add entry” to start.' : null}
+                {editable ? ' Click a day below or use “Add entry” to start.' : null}
               </TableCell>
             </TableRow>
           ) : (
@@ -90,9 +101,9 @@ export function TimesheetWeekGrid({
                       key={date}
                       seconds={seconds}
                       count={row.counts[i] ?? 0}
-                      disabled={!canEdit || date > today}
+                      disabled={!editable || date > today}
                       label={`Add time to ${row.projectName} on ${date}`}
-                      onClick={() => onCellClick(row.projectId, date)}
+                      onClick={() => onCellClick?.(row.projectId, date)}
                     />
                   );
                 })}
@@ -102,7 +113,7 @@ export function TimesheetWeekGrid({
               </TableRow>
             ))
           )}
-          {canEdit ? (
+          {editable ? (
             <TableRow className="hover:bg-transparent">
               <TableCell className="text-sm text-muted-foreground">Add time…</TableCell>
               {grid.dates.map((date) => (
@@ -112,7 +123,7 @@ export function TimesheetWeekGrid({
                   count={0}
                   disabled={date > today}
                   label={`Add entry on ${date}`}
-                  onClick={() => onCellClick(null, date)}
+                  onClick={() => onCellClick?.(null, date)}
                 />
               ))}
               <TableCell />

@@ -204,10 +204,14 @@ const entryColumns = {
   source: timeEntries.source,
 };
 
-/** The actor's own entries for a week or a single day. */
+/**
+ * Entries for a week or a single day — the actor's own by default. Pass `userId`
+ * only after checking `canViewUser(actor, userId)`.
+ */
 export async function listOwnTimeEntries(
   actor: Actor,
   filter: { weekStart: string } | { date: string },
+  userId: string = actor.id,
 ): Promise<TimeEntryItem[]> {
   const rows = await db
     .select(entryColumns)
@@ -216,7 +220,7 @@ export async function listOwnTimeEntries(
     .where(
       and(
         eq(timeEntries.organizationId, actor.organizationId),
-        eq(timeEntries.userId, actor.id),
+        eq(timeEntries.userId, userId),
         'weekStart' in filter
           ? eq(timeEntries.weekStartDate, filter.weekStart)
           : eq(timeEntries.entryDate, filter.date),

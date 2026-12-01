@@ -27,10 +27,13 @@ import { formatDuration } from '@/lib/time';
 import { EDITABLE_STATUSES } from '@/lib/timesheet';
 import {
   approveTimesheetSchema,
+  bulkApproveSchema,
+  formatRejectionReason,
   rejectTimesheetSchema,
   unlockTimesheetSchema,
   weekStartSchema,
   type ApproveTimesheetInput,
+  type BulkApproveInput,
   type RejectTimesheetInput,
   type UnlockTimesheetInput,
 } from '@/lib/validations/timesheet';
@@ -190,6 +193,38 @@ export async function submitTimesheet(
   });
 }
 
+/** submitted → approved + audit + notify, inside `tx`. Caller has done the permission check. */
+async function approveInTx(tx: DbExecutor, actor: User, ts: Timesheet): Promise<void> {
+  await transition(tx, ts, ['submitted'], {
+    status: 'approved',
+    approvedBy: actor.id,
+    approvedAt: new Date(),
+  });
+  await tx.insert(auditLogs).values({
+    organizationId: actor.organizationId,
+    actorId: actor.id,
+    action: 'timesheet.approve',
+    targetType: 'timesheet',
+    targetId: ts.id,
+    metadata: { userId: ts.userId, weekStart: ts.weekStartDate },
+  });
+  if (ts.userId !== actor.id) {
+    await createNotification(
+      {
+        organizationId: actor.organizationId,
+        recipientId: ts.userId,
+        actorId: actor.id,
+        type: 'timesheet_approved',
+        title: 'Your timesheet was approved',
+        body: `Week of ${ts.weekStartDate}`,
+        link: ownLink(ts.weekStartDate),
+        metadata: { timesheetId: ts.id, weekStart: ts.weekStartDate },
+      },
+      tx,
+    );
+  }
+}
+
 /** submitted → approved. Managers: direct reports only; own timesheet needs an admin. */
 export async function approveTimesheet(
   input: ApproveTimesheetInput,
@@ -200,39 +235,84 @@ export async function approveTimesheet(
     const ts = await loadForReview(actor, timesheetId);
     assertStatus(ts, ['submitted']);
 
-    await db.transaction(async (tx) => {
-      await transition(tx, ts, ['submitted'], {
-        status: 'approved',
-        approvedBy: actor.id,
-        approvedAt: new Date(),
-      });
-      await tx.insert(auditLogs).values({
-        organizationId: actor.organizationId,
-        actorId: actor.id,
-        action: 'timesheet.approve',
-        targetType: 'timesheet',
-        targetId: ts.id,
-        metadata: { userId: ts.userId, weekStart: ts.weekStartDate },
-      });
-      if (ts.userId !== actor.id) {
-        await createNotification(
-          {
-            organizationId: actor.organizationId,
-            recipientId: ts.userId,
-            actorId: actor.id,
-            type: 'timesheet_approved',
-            title: 'Your timesheet was approved',
-            body: `Week of ${ts.weekStartDate}`,
-            link: ownLink(ts.weekStartDate),
-            metadata: { timesheetId: ts.id, weekStart: ts.weekStartDate },
-          },
-          tx,
-        );
-      }
-    });
+    await db.transaction((tx) => approveInTx(tx, actor, ts));
 
     revalidateTimesheetPages();
     return result(ts, 'approved');
+  });
+}
+
+export type BulkApproveResult = {
+  approved: string[];
+  failed: { id: string; reason: string }[];
+  /** Weeks touched by the approved timesheets (for cache invalidation). */
+  weekStarts: string[];
+};
+
+/**
+ * Approve up to 50 submitted timesheets (modules/team-timesheet-approvals.md §7).
+ * Each item is permission/status-checked and approved in its own transaction,
+ * so one bad item never blocks the rest: partial success is the normal outcome.
+ */
+export async function bulkApproveTimesheets(
+  input: BulkApproveInput,
+): Promise<ActionResult<BulkApproveResult>> {
+  return runAction(async () => {
+    const actor = await getCurrentUser();
+    if (actor.role === 'employee') throw new ForbiddenError();
+    const parsed = bulkApproveSchema.safeParse(input);
+    if (!parsed.success) {
+      throw new BadRequestError(parsed.error.issues[0]?.message ?? 'Invalid timesheet IDs');
+    }
+    const ids = [...new Set(parsed.data.timesheetIds)];
+
+    const rows = await db
+      .select()
+      .from(timesheets)
+      .where(and(eq(timesheets.organizationId, actor.organizationId), inArray(timesheets.id, ids)));
+    const byId = new Map(rows.map((r) => [r.id, r]));
+
+    const allowedByUser = new Map<string, boolean>();
+    for (const userId of new Set(rows.map((r) => r.userId))) {
+      allowedByUser.set(userId, await canApproveTimesheet(actor, userId));
+    }
+
+    const out: BulkApproveResult = { approved: [], failed: [], weekStarts: [] };
+    for (const id of ids) {
+      const ts = byId.get(id);
+      if (!ts) {
+        out.failed.push({ id, reason: 'Timesheet not found' });
+        continue;
+      }
+      if (!allowedByUser.get(ts.userId)) {
+        out.failed.push({
+          id,
+          reason:
+            ts.userId === actor.id
+              ? 'Your own timesheet must be reviewed by an admin'
+              : 'You can only review timesheets of your team',
+        });
+        continue;
+      }
+      if (ts.status !== 'submitted') {
+        out.failed.push({ id, reason: `Already ${ts.status}` });
+        continue;
+      }
+      try {
+        await db.transaction((tx) => approveInTx(tx, actor, ts));
+        out.approved.push(id);
+        if (!out.weekStarts.includes(ts.weekStartDate)) out.weekStarts.push(ts.weekStartDate);
+      } catch (error) {
+        if (!(error instanceof ConflictError)) console.error(error);
+        out.failed.push({
+          id,
+          reason: error instanceof ConflictError ? error.message : 'Could not approve',
+        });
+      }
+    }
+
+    if (out.approved.length > 0) revalidateTimesheetPages();
+    return out;
   });
 }
 
@@ -242,8 +322,9 @@ export async function rejectTimesheet(
 ): Promise<ActionResult<TimesheetMutationResult>> {
   return runAction(async () => {
     const actor = await getCurrentUser();
-    const { timesheetId, reason } = rejectTimesheetSchema.parse(input);
-    const ts = await loadForReview(actor, timesheetId);
+    const parsed = rejectTimesheetSchema.parse(input);
+    const reason = formatRejectionReason(parsed.reason, parsed.note);
+    const ts = await loadForReview(actor, parsed.timesheetId);
     assertStatus(ts, ['submitted']);
 
     await db.transaction(async (tx) => {
@@ -259,7 +340,12 @@ export async function rejectTimesheet(
         action: 'timesheet.reject',
         targetType: 'timesheet',
         targetId: ts.id,
-        metadata: { userId: ts.userId, weekStart: ts.weekStartDate, reason },
+        metadata: {
+          userId: ts.userId,
+          weekStart: ts.weekStartDate,
+          reason,
+          reasonCode: parsed.reason,
+        },
       });
       if (ts.userId !== actor.id) {
         await createNotification(

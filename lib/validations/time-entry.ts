@@ -60,7 +60,11 @@ export const timeEntryIdSchema = z.string().uuid();
 
 /** GET /api/time-entries — exactly one of weekStart / date. */
 export const listTimeEntriesQuerySchema = z
-  .object({ weekStart: dateKeySchema.optional(), date: dateKeySchema.optional() })
+  .object({
+    weekStart: dateKeySchema.optional(),
+    date: dateKeySchema.optional(),
+    userId: z.string().min(1).max(100).optional(),
+  })
   .refine((q) => Boolean(q.weekStart) !== Boolean(q.date), {
     message: 'Pass exactly one of weekStart or date',
   });

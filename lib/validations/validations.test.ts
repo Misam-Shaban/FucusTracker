@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import { projectSchema, updateProjectSchema } from './project';
 import { startTimerSchema, stopTimerSchema, timeEntrySchema } from './time-entry';
-import { rejectTimesheetSchema, weekStartSchema } from './timesheet';
+import {
+  bulkApproveSchema,
+  formatRejectionReason,
+  rejectTimesheetSchema,
+  weekStartSchema,
+} from './timesheet';
 import { inviteUserSchema, updateSelfSchema, updateUserAdminSchema } from './user';
 
 describe('inviteUserSchema', () => {
@@ -126,9 +131,28 @@ describe('timer + timesheet schemas', () => {
     expect(weekStartSchema.safeParse('2026-12-01').success).toBe(false);
   });
 
-  it('reject requires a non-blank reason', () => {
+  it('reject requires a known reason, and a note for "other"', () => {
     const id = '6f1c1a52-6a3e-4a39-9a8b-1f7c4d2f0a11';
-    expect(rejectTimesheetSchema.safeParse({ timesheetId: id, reason: '   ' }).success).toBe(false);
-    expect(rejectTimesheetSchema.safeParse({ timesheetId: id, reason: 'Missing Friday' }).success).toBe(true);
+    expect(rejectTimesheetSchema.safeParse({ timesheetId: id, reason: 'nope' }).success).toBe(false);
+    expect(rejectTimesheetSchema.safeParse({ timesheetId: id, reason: 'incorrect_hours' }).success).toBe(true);
+    expect(rejectTimesheetSchema.safeParse({ timesheetId: id, reason: 'other' }).success).toBe(false);
+    expect(rejectTimesheetSchema.safeParse({ timesheetId: id, reason: 'other', note: '  ' }).success).toBe(false);
+    expect(rejectTimesheetSchema.safeParse({ timesheetId: id, reason: 'other', note: 'See chat' }).success).toBe(true);
+    expect(
+      rejectTimesheetSchema.safeParse({ timesheetId: id, reason: 'missing_project', note: 'x'.repeat(301) }).success,
+    ).toBe(false);
+  });
+
+  it('bulk approve takes 1–50 uuids', () => {
+    const id = '6f1c1a52-6a3e-4a39-9a8b-1f7c4d2f0a11';
+    expect(bulkApproveSchema.safeParse({ timesheetIds: [] }).success).toBe(false);
+    expect(bulkApproveSchema.safeParse({ timesheetIds: [id] }).success).toBe(true);
+    expect(bulkApproveSchema.safeParse({ timesheetIds: Array(51).fill(id) }).success).toBe(false);
+    expect(bulkApproveSchema.safeParse({ timesheetIds: ['not-a-uuid'] }).success).toBe(false);
+  });
+
+  it('formats the stored rejection reason', () => {
+    expect(formatRejectionReason('incorrect_hours')).toBe('Incorrect hours');
+    expect(formatRejectionReason('other', ' Wrong client ')).toBe('Other — Wrong client');
   });
 });

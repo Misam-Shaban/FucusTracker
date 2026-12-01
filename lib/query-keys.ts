@@ -15,6 +15,12 @@ export const qk = {
   activeTimer: () => ['active-timer'] as const,
   teamTimesheets: (weekStart: string) => ['team-timesheets', weekStart] as const,
   teamMemberTimesheet: (u: string, w: string) => ['team-timesheet', u, w] as const,
+  teamMemberEntries: (u: string, w: string) => ['team-member-entries', u, w] as const,
+  timesheetApprovals: {
+    all: () => ['timesheet-approvals'] as const,
+    list: (f: Filters) => ['timesheet-approvals', f] as const,
+    history: (page: number) => ['timesheet-approvals', 'history', page] as const,
+  },
   projects: () => ['projects'] as const,
   project: (id: string) => ['project', id] as const,
   reports: {

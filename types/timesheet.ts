@@ -68,3 +68,44 @@ export type TeamTimesheetRow = {
   isOvertime: boolean;
   canApprove: boolean;
 };
+
+// ─── Team → TimeSheet Approvals (modules/team-timesheet-approvals.md §5) ────
+
+export type Paginated<T> = { items: T[]; total: number; page: number; pageSize: number };
+
+export type ApprovalQueueItem = {
+  timesheetId: string;
+  userId: string;
+  fullName: string | null;
+  email: string;
+  avatarUrl: string | null;
+  isActive: boolean;
+  weekStartDate: string;
+  totalSeconds: number;
+  entryCount: number;
+  status: TimesheetStatus;
+  submittedAt: string | null;
+  approvedAt: string | null;
+  rejectionReason: string | null;
+  weeklyCapacityHours: number;
+  hasOvertime: boolean;
+  /** False for a manager's own timesheet (admin approval required). */
+  canApprove: boolean;
+};
+
+export type ApprovalHistoryAction = 'approved' | 'rejected' | 'unlocked';
+
+export type ApprovalHistoryItem = {
+  id: string;
+  action: ApprovalHistoryAction;
+  createdAt: string;
+  timesheetId: string;
+  weekStartDate: string;
+  userId: string;
+  fullName: string | null;
+  email: string;
+  avatarUrl: string | null;
+  actorId: string;
+  actorName: string | null;
+  reason: string | null;
+};

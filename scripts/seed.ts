@@ -7,8 +7,8 @@
  * 1. Resolves the organization: SEED_ORG_ID → the single Clerk org → local demo org.
  * 2. Backfills real Clerk members into `users` (same logic as the webhook).
  * 3. Seeds demo users (1 admin, 1 manager, 2 employees), 2 projects + members,
- *    3 timesheets (draft / submitted / approved) with entries across last +
- *    current week, 4 default activity categories + rules, 1 holiday.
+ *    5 timesheets (draft / 2× submitted / approved / rejected) with entries across
+ *    the last three weeks + matching approval audit rows (history tab), 4 default activity categories + rules, 1 holiday.
  *
  * Demo users have synthetic IDs (`user_seed_*`) and cannot sign in.
  */
@@ -33,6 +33,7 @@ import { getWeekStart, getWeekStartDateKey, toDateKey } from '@/lib/week';
 
 const {
   activityCategories,
+  auditLogs,
   categoryRules,
   holidays,
   projectMembers,
@@ -320,6 +321,11 @@ async function main() {
         new Date(getWeekStart(now, tz).getTime() - 3 * 86_400_000),
         tz,
       );
+      const twoWeeksAgoKey = getWeekStartDateKey(
+        new Date(getWeekStart(now, tz).getTime() - 10 * 86_400_000),
+        tz,
+      );
+      const seededWeeks = [twoWeeksAgoKey, lastWeekKey, currentWeekKey];
 
       const demoUserIds = [SEED_USERS.employee1.id, SEED_USERS.employee2.id];
       await tx
@@ -327,7 +333,7 @@ async function main() {
         .where(
           and(
             inArray(timeEntries.userId, demoUserIds),
-            inArray(timeEntries.weekStartDate, [lastWeekKey, currentWeekKey]),
+            inArray(timeEntries.weekStartDate, seededWeeks),
           ),
         );
 
@@ -363,14 +369,27 @@ async function main() {
         return rows;
       };
 
+      const REJECTION = 'Missing project — Thursday afternoon has no project assigned';
       const sheets = [
+        { user: SEED_USERS.employee1, week: twoWeeksAgoKey, status: 'submitted', start: '09:00' },
+        { user: SEED_USERS.employee2, week: twoWeeksAgoKey, status: 'rejected', start: '08:30' },
         { user: SEED_USERS.employee1, week: lastWeekKey, status: 'approved', start: '09:00' },
         { user: SEED_USERS.employee2, week: lastWeekKey, status: 'submitted', start: '08:30' },
         { user: SEED_USERS.employee1, week: currentWeekKey, status: 'draft', start: '09:00' },
       ] as const;
 
-      const lastFriday = weekdayKeys(lastWeekKey, tz)[4] ?? lastWeekKey;
-      const submittedAt = at(lastFriday, '18:00', tz);
+      const fridayOf = (week: string) => weekdayKeys(week, tz)[4] ?? week;
+      // Demo approval decisions are re-created on every run (history tab).
+      await tx
+        .delete(auditLogs)
+        .where(
+          and(
+            eq(auditLogs.organizationId, org.id),
+            eq(auditLogs.actorId, managerId),
+            eq(auditLogs.targetType, 'timesheet'),
+            sql`${auditLogs.metadata}->>'seed' = 'true'`,
+          ),
+        );
       const approvedAt = new Date(Math.min(at(currentWeekKey, '10:00', tz).getTime(), now.getTime()));
 
       let entryCount = 0;
@@ -380,6 +399,7 @@ async function main() {
         if (entries.length > 0) await tx.insert(timeEntries).values(entries);
         entryCount += entries.length;
         const totalSeconds = entries.reduce((sum, e) => sum + e.durationSeconds, 0);
+        const submittedAt = at(fridayOf(s.week), '18:00', tz);
         const values = {
           organizationId: org.id,
           status: s.status,
@@ -387,15 +407,32 @@ async function main() {
           submittedAt: s.status === 'draft' ? null : submittedAt,
           approvedBy: s.status === 'approved' ? managerId : null,
           approvedAt: s.status === 'approved' ? approvedAt : null,
-          rejectionReason: null,
+          rejectionReason: s.status === 'rejected' ? REJECTION : null,
         };
-        await tx
+        const [sheet] = await tx
           .insert(timesheets)
           .values({ userId: s.user.id, weekStartDate: s.week, ...values })
           .onConflictDoUpdate({
             target: [timesheets.userId, timesheets.weekStartDate],
             set: values,
+          })
+          .returning({ id: timesheets.id });
+        if (sheet && (s.status === 'approved' || s.status === 'rejected')) {
+          await tx.insert(auditLogs).values({
+            organizationId: org.id,
+            actorId: managerId,
+            action: s.status === 'approved' ? 'timesheet.approve' : 'timesheet.reject',
+            targetType: 'timesheet',
+            targetId: sheet.id,
+            metadata: {
+              userId: s.user.id,
+              weekStart: s.week,
+              seed: true,
+              ...(s.status === 'rejected' ? { reason: REJECTION, reasonCode: 'missing_project' } : {}),
+            },
+            createdAt: s.status === 'approved' ? approvedAt : new Date(submittedAt.getTime() + 3_600_000),
           });
+        }
         sheetSummary.push(
           `${s.user.fullName} · week ${s.week} · ${s.status} · ${(totalSeconds / 3600).toFixed(1)}h`,
         );
@@ -458,7 +495,7 @@ async function main() {
       return {
         tz,
         realMembers,
-        weeks: { lastWeekKey, currentWeekKey },
+        weeks: { twoWeeksAgoKey, lastWeekKey, currentWeekKey },
         sheetSummary,
         entryCount,
         categories: cats.length,
@@ -475,7 +512,9 @@ async function main() {
       'Demo users: Ayesha Khan (admin), Sara Ahmed (manager), Ali Raza + Hina Malik (employees → Sara)',
     );
     console.log('Projects: WEB Website Revamp (Sara lead, Ali, Hina) · INT Internal Tools (Sara lead, Ali)');
-    console.log(`Weeks: last ${summary.weeks.lastWeekKey}, current ${summary.weeks.currentWeekKey}`);
+    console.log(
+      `Weeks: ${summary.weeks.twoWeeksAgoKey}, last ${summary.weeks.lastWeekKey}, current ${summary.weeks.currentWeekKey}`,
+    );
     for (const line of summary.sheetSummary) console.log(`Timesheet: ${line}`);
     console.log(`Time entries: ${summary.entryCount}`);
     console.log(`Activity categories: ${summary.categories} (new rules: ${summary.ruleCount})`);

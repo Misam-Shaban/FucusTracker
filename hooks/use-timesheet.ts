@@ -46,7 +46,15 @@ export function useInvalidateTimesheet() {
         qk.projects(),
         ...weekStarts.flatMap((w) => [qk.timesheet(w), qk.timeEntries(w), qk.teamTimesheets(w)]),
       ];
-      await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+      // Review screens (approvals queue + drawer) are keyed by user, so drop them by prefix.
+      const prefixes = [
+        qk.timesheetApprovals.all(),
+        ['team-timesheet'],
+        ['team-member-entries'],
+      ] as const;
+      await Promise.all(
+        [...keys, ...prefixes].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+      );
     },
     [queryClient],
   );
