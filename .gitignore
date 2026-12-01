@@ -44,3 +44,16 @@ next-env.d.ts
 .claude/skills/
 .claude/plugins/
 .claude/cache/
+node_modules/
+.next/
+dist/
+build/
+coverage/
+docs/
+public/
+*.log
+*.lock
+pnpm-lock.yaml
+.git/
+.claude/skills/
+.claude/plugins/
