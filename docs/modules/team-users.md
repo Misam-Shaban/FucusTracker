@@ -214,13 +214,27 @@ export const updateSelfSchema = z.object({
 Endpoint: /api/webhooks/clerk (bypass Clerk middleware).
 Events:
 
-organizationMembership.created → insert users row (get role from public metadata)
+organizationMembership.created → upsert organizations row + insert users row
+  (user details fetched via clerkClient). Role = invitation public metadata `role`,
+  else mapped from Clerk org role (`org:admin` → admin, `org:manager` → manager),
+  else 'employee'. Notifies active admins (`user_joined`).
+  If the user is already active in the org, only email/name/avatar are refreshed
+  (DB role is the source of truth).
+
+organizationMembership.deleted → soft-delete (is_active=false) in that org
+
+user.created → no-op (wait for membership event)
 
 user.deleted → soft-delete (is_active=false)
 
 user.updated → sync email/name/avatar
 
-Verify signature with CLERK_WEBHOOK_SECRET.
+Verify signature (Svix) with CLERK_WEBHOOK_SECRET. Implementation:
+app/api/webhooks/clerk/route.ts + lib/clerk-sync.ts.
+
+Invitation public metadata keys (set by POST /api/users/invite in Phase 2):
+`{ role, managerId?, department?, designation?, weeklyCapacityHours? }` —
+validated with Zod on receipt; invalid managerId is ignored.
 
 12. Deliverables Checklist
 □ Clerk webhook handler

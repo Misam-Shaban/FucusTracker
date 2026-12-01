@@ -6,7 +6,9 @@
 - All tables have `organization_id TEXT NOT NULL` (Clerk org ID)
 - All tables have `created_at TIMESTAMPTZ DEFAULT now()`
 - Most tables have `updated_at TIMESTAMPTZ DEFAULT now()`
-- RLS enabled on every table with policy `organization_id = auth.jwt()->>'org_id'`
+- RLS enabled on every table with policy `organization_id = (auth.jwt() -> 'o' ->> 'id')`
+  (Clerk native integration claim). RLS is a safety net for direct Supabase client
+  access only — Drizzle bypasses it, so queries must filter by `organization_id`.
 - User references use `user_id TEXT` (Clerk user ID)
 - Soft delete via `deleted_at TIMESTAMPTZ NULL` where relevant
 
@@ -324,19 +326,38 @@ Indexes: `(organization_id, created_at DESC)`
 
 ## RLS Policies (applied to every table)
 
+Applied by `drizzle/migrations/0001_rls.sql` (one policy per table, `authenticated` only;
+`anon` has no policy and therefore no access):
+
 ```sql
--- Template
 ALTER TABLE <table> ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY "org_isolation_select" ON <table>
-  FOR SELECT USING (organization_id = (auth.jwt() ->> 'org_id'));
+CREATE POLICY "org_isolation" ON <table>
+  AS PERMISSIVE FOR ALL TO authenticated
+  USING (organization_id = ((select auth.jwt()) -> 'o' ->> 'id'))
+  WITH CHECK (organization_id = ((select auth.jwt()) -> 'o' ->> 'id'));
 
-CREATE POLICY "org_isolation_modify" ON <table>
-  FOR ALL USING (organization_id = (auth.jwt() ->> 'org_id'));
+-- organizations (PK is the Clerk org ID, no organization_id column):
+--   USING / WITH CHECK (id = ((select auth.jwt()) -> 'o' ->> 'id'))
+```
 
-  Additional per-table policies (e.g., users can only see own attendance unless manager) —
+Additional per-table rules (e.g., users can only see own attendance unless manager) —
 enforce in application layer (Server Actions / Route Handlers), not RLS.
-RLS is only for org isolation (safe default). Fine-grained roles → 
+RLS is only for org isolation and is a **safety net for direct Supabase client access
+only**: Drizzle connects as `postgres` and bypasses RLS. Fine-grained roles →
+`lib/permissions.ts`.
+
+### Implementation notes (Phase 1)
+- `activity_samples (user_id, sample_at)` is a **UNIQUE** index (agent ingest upserts on it).
+- Extra indexes: `project_members (user_id)`, `tasks (project_id)`,
+  `screenshots (user_id, captured_at)` and `(organization_id, captured_at)`.
+- Every `organization_id` is an FK → `organizations.id` (ON DELETE CASCADE); every
+  `user_id` / `recipient_id` is an FK → `users.id` (users are soft-deleted, never removed).
+- Text enums (role, status, source, type, …) have CHECK constraints.
+- `activity_samples.category_id` → ON DELETE SET NULL (deleted category = uncategorized).
+- Shared column builders live in `lib/db/schema/columns.ts`.
+- Migrations: `pnpm db:generate` + `pnpm db:migrate` (tracked journal). Avoid
+  `db:push` on a migrated database — it bypasses the journal.
 
 Drizzle Schema Location
 lib/db/schema/*.ts — one file per domain:

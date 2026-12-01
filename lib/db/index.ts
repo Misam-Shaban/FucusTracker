@@ -14,6 +14,9 @@ import * as schema from './schema';
  */
 export type Database = PostgresJsDatabase<typeof schema>;
 
+/** A db handle or a transaction (`db.transaction(async (tx) => ...)`). */
+export type DbExecutor = Database | Parameters<Parameters<Database['transaction']>[0]>[0];
+
 const globalForDb = globalThis as unknown as {
   pgClient?: postgres.Sql;
   db?: Database;

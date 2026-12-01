@@ -65,49 +65,44 @@
 | **Notifications** | | | |
 | View own notifications | ✅ | ✅ | ✅ |
 
-## Permission Helpers (`lib/permissions.ts`)
+## Helpers
+
+**Role source of truth:** DB `users.role`. Clerk org roles are synced for display only.
+
+### Session helpers (`lib/auth.ts`)
 
 ```ts
-import { auth } from '@clerk/nextjs/server';
-import { db } from '@/lib/db';
-import { users } from '@/lib/db/schema';
-import { eq } from 'drizzle-orm';
+// Clerk session IDs or throws UnauthenticatedError (no session / no active org)
+export async function requireAuth(): Promise<{ userId: string; orgId: string }>
 
+// DB row for the signed-in user in the ACTIVE org (cached per request).
+// Throws ForbiddenError if no row (webhook not received yet) or inactive.
+export const getCurrentUser: () => Promise<User>
+```
+
+### Permission helpers (`lib/permissions.ts`)
+Imports `getCurrentUser` from `lib/auth.ts` (re-exported, not duplicated).
+All lookups are scoped to the actor's `organizationId`.
+
+```ts
 export type Role = 'admin' | 'manager' | 'employee';
+type Actor = Pick<User, 'id' | 'organizationId' | 'role'>;
 
-export async function getCurrentUser() {
-  const { userId, orgId } = await auth();
-  if (!userId || !orgId) throw new Error('Unauthenticated');
-  const [u] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
-  if (!u || !u.isActive) throw new Error('User not found or inactive');
-  return u; // { id, organizationId, role, managerId, ... }
-}
+export function hasRole(user: Actor, allowed: readonly Role[]): boolean
+export function requireRole(user: Actor, allowed: readonly Role[]): void // throws ForbiddenError
 
-export function requireRole(user, allowed: Role[]) {
-  if (!allowed.includes(user.role)) throw new ForbiddenError();
-}
+// org-scoped; a user is never their own direct report
+export async function isDirectReport(managerId: string, employeeId: string, organizationId: string)
 
-export async function isDirectReport(managerId: string, employeeId: string) {
-  const [e] = await db.select({ managerId: users.managerId })
-    .from(users).where(eq(users.id, employeeId)).limit(1);
-  return e?.managerId === managerId;
-}
+// self → true; admin → any user in the same org; manager → direct reports; else false
+export async function canViewUser(viewer: Actor, targetUserId: string)
 
-export async function canViewUser(viewer, targetUserId: string) {
-  if (viewer.id === targetUserId) return true;
-  if (viewer.role === 'admin') return true;
-  if (viewer.role === 'manager' && await isDirectReport(viewer.id, targetUserId)) return true;
-  return false;
-}
+// own timesheet → admin only; admin → anyone in org; manager → direct reports; else false
+export async function canApproveTimesheet(approver: Actor, timesheetUserId: string)
+```
 
-export async function canApproveTimesheet(approver, timesheetUserId: string) {
-  if (approver.id === timesheetUserId) {
-    return approver.role === 'admin'; // only admin can approve own
-  }
-  if (approver.role === 'admin') return true;
-  if (approver.role === 'manager' && await isDirectReport(approver.id, timesheetUserId)) return true;
-  return false;
-}
+Errors (`lib/errors.ts`): `UnauthenticatedError` (401), `ForbiddenError` (403),
+`NotFoundError` (404); `errorResponse(error)` maps them (and ZodError → 400) for Route Handlers.
 
 
 Enforcement Points (Where to Check)
@@ -122,8 +117,9 @@ explicitly check permissions. Never rely on RLS for "manager can only see
 team" — filter in the query.
 
 Last-Admin Protection
-System must always have ≥ 2 active admins.
+System must always have **≥ 1 active admin** (the org can never be left without an admin).
 
-user.role_change action: if demoting an admin, check active admin count > 1. Else 403.
+user.role_change action: if demoting an admin, check active admin count > 1
+(i.e. at least one other active admin remains). Else 403.
 
 user.deactivate action: same check if user is admin.

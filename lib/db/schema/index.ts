@@ -1,3 +1,7 @@
-// Re-exports all Drizzle schemas. Tables are added in Phase 1
-// (users.ts, projects.ts, time.ts, activities.ts, attendance.ts, notifications.ts, agent.ts).
-export {};
+export * from './users';
+export * from './projects';
+export * from './time';
+export * from './activities';
+export * from './attendance';
+export * from './notifications';
+export * from './agent';

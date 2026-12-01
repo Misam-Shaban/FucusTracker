@@ -16,23 +16,29 @@
 - Store both in DB as `text` columns (not UUID).
 - **Never trust** client-provided `orgId` or `userId`.
 
-### Supabase JWT Template
-- Clerk dashboard → JWT Templates → Supabase template.
-- Claims included: `sub` (Clerk userId), `role`, `org_id`.
-- Supabase verifies JWT → RLS uses `auth.jwt() ->> 'org_id'`.
+### Clerk ↔ Supabase (native third-party auth integration)
+- Uses Clerk's **native Supabase integration** (Clerk → Integrations → Supabase;
+  Supabase → Authentication → Third-party auth → Clerk). **No custom JWT template.**
+- Clerk session token (v2) carries the active org under `o`: org ID = `auth.jwt() -> 'o' ->> 'id'`.
+- Clerk adds `role: authenticated` so Supabase maps the request to the `authenticated` role.
 
-### Supabase RLS (Every Table)
+### Supabase RLS (Every Table) — safety net only
+- **Drizzle connects as the `postgres` role (DATABASE_URL) and BYPASSES RLS.**
+  RLS only protects direct Supabase client access (rare in this app).
+- Therefore **every Drizzle query must filter by `organization_id` explicitly.**
+- Policies live in `drizzle/migrations/0001_rls.sql`:
 ```sql
--- Enable RLS
 ALTER TABLE time_entries ENABLE ROW LEVEL SECURITY;
 
--- Every row belongs to an org
 CREATE POLICY "org_isolation" ON time_entries
-  FOR ALL
-  USING (organization_id = (auth.jwt() ->> 'org_id'));
+  AS PERMISSIVE FOR ALL TO authenticated
+  USING (organization_id = ((select auth.jwt()) -> 'o' ->> 'id'))
+  WITH CHECK (organization_id = ((select auth.jwt()) -> 'o' ->> 'id'));
 
-
-  Every table must have organization_id TEXT NOT NULL + this policy.
+-- organizations has no organization_id column:
+--   USING (id = ((select auth.jwt()) -> 'o' ->> 'id'))
+```
+Every table (except `organizations`) has `organization_id TEXT NOT NULL` + this policy.
 
 2. Roles
 Admin — full access
@@ -41,8 +47,14 @@ Manager — team-level access
 
 Employee — self-only access
 
-Role source: Clerk sessionClaims.role (set via Clerk Dashboard → Roles).
-DB mirror optional (for queries). See 03-roles-permissions.md.
+Role source of truth: **DB `users.role`** (read by `getCurrentUser()`).
+Clerk org roles (`org:admin`, `org:manager`, `org:employee`) are kept in sync
+(Clerk → DB on membership creation via webhook; app → Clerk API on role change)
+and are only for Clerk dashboard display. See 03-roles-permissions.md.
+
+Clerk webhook (`app/api/webhooks/clerk/route.ts`, Svix-verified with
+`CLERK_WEBHOOK_SECRET`) mirrors users into the `users` table — see
+modules/team-users.md §11.
 
 
 3. Folder Structure
@@ -52,6 +64,7 @@ app/
   (auth)/
     sign-in/[[...sign-in]]/page.tsx
     sign-up/[[...sign-up]]/page.tsx
+    select-org/page.tsx            (signed in but no active org → middleware redirects here)
   (dashboard)/
     layout.tsx                     (sidebar + header + timer widget)
     page.tsx                       (dashboard home)
@@ -103,6 +116,8 @@ app/
     agent/
       sync/route.ts                (Desktop Agent → backend, separate auth)
       config/route.ts              (Agent fetches projects+keywords)
+    webhooks/
+      clerk/route.ts               (Clerk → users mirror, Svix-verified, public route)
   layout.tsx
   globals.css
 
@@ -122,20 +137,21 @@ components/
 lib/
   db/
     index.ts                       (drizzle client)
-    schema/
-      users.ts
-      organizations.ts
-      projects.ts
-      tasks.ts
-      time-entries.ts
-      timesheets.ts
-      activity-samples.ts
-      screenshots.ts
-      activity-categories.ts
-      attendance.ts
-      notifications.ts
-  auth.ts                          (Clerk helpers: getCurrentUser, requireRole)
-  permissions.ts
+    schema/                        (domain grouping — see 02-database-schema.md)
+      index.ts                     (re-exports all)
+      columns.ts                   (shared column builders)
+      users.ts                     (organizations + users)
+      projects.ts                  (projects + project_members + tasks)
+      time.ts                      (timesheets + time_entries)
+      activities.ts                (activity_categories + category_rules + activity_samples + screenshots)
+      attendance.ts                (attendance_records + away_entries + holidays)
+      notifications.ts             (notifications + audit_logs)
+      agent.ts                     (agent_api_keys)
+  auth.ts                          (session helpers: requireAuth, getCurrentUser)
+  permissions.ts                   (requireRole, isDirectReport, canViewUser, canApproveTimesheet)
+  errors.ts                        (Unauthenticated/Forbidden/NotFound errors + errorResponse)
+  notifications.ts                 (createNotification helpers)
+  clerk-sync.ts                    (Clerk → DB mirror logic, used by webhook + seed)
   validations/
     *.ts
   actions/
@@ -155,8 +171,11 @@ types/
   index.ts
 
 drizzle/
-  migrations/
+  migrations/                      (0000_init.sql, 0001_rls.sql, ...)
   drizzle.config.ts
+
+scripts/
+  seed.ts                          (pnpm db:seed — idempotent)
 
 middleware.ts                      (Clerk middleware)
 

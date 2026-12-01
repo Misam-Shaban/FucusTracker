@@ -11,10 +11,13 @@
     "db:generate": "drizzle-kit generate --config drizzle/drizzle.config.ts",
     "db:push": "drizzle-kit push --config drizzle/drizzle.config.ts",
     "db:migrate": "drizzle-kit migrate --config drizzle/drizzle.config.ts",
-    "db:studio": "drizzle-kit studio --config drizzle/drizzle.config.ts"
+    "db:studio": "drizzle-kit studio --config drizzle/drizzle.config.ts",
+    "db:seed": "tsx scripts/seed.ts",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
-    "@clerk/nextjs": "^6.39.10",
+    "@clerk/nextjs": "^7.10.10",
     "@radix-ui/react-slot": "^1.5.0",
     "@tanstack/react-query": "^5.108.4",
     "class-variance-authority": "^0.7.1",
@@ -30,11 +33,13 @@
     "react-dom": "^18",
     "server-only": "^0.0.1",
     "sonner": "^2.0.8",
+    "svix": "^2.11.1",
     "tailwind-merge": "^2.6.2",
     "tailwindcss-animate": "^1.0.7",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@clerk/backend": "^3.33.1",
     "@types/node": "^20",
     "@types/react": "^18",
     "@types/react-dom": "^18",
@@ -46,7 +51,9 @@
     "eslint-config-next": "14.2.35",
     "postcss": "^8",
     "tailwindcss": "^3.4.1",
-    "typescript": "^5"
+    "tsx": "^4.23.15",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@12.23.0",
   "engines": {

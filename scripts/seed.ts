@@ -1,0 +1,482 @@
+/**
+ * Seed script — `pnpm db:seed`
+ *
+ * Idempotent: safe to re-run (upserts; demo time entries for the two seeded
+ * weeks are replaced). Reads Clerk (never writes to it).
+ *
+ * 1. Resolves the organization: SEED_ORG_ID → the single Clerk org → local demo org.
+ * 2. Backfills real Clerk members into `users` (same logic as the webhook).
+ * 3. Seeds demo users (1 admin, 1 manager, 2 employees), 2 projects + members,
+ *    3 timesheets (draft / submitted / approved) with entries across last +
+ *    current week, 4 default activity categories + rules, 1 holiday.
+ *
+ * Demo users have synthetic IDs (`user_seed_*`) and cannot sign in.
+ */
+import { createClerkClient } from '@clerk/backend';
+import { addMonths, format } from 'date-fns';
+import { fromZonedTime } from 'date-fns-tz';
+import { config } from 'dotenv';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/postgres-js';
+import postgres from 'postgres';
+
+import {
+  clerkUserToInfo,
+  parseMembershipMetadata,
+  upsertMember,
+  upsertOrganization,
+  type ClerkOrgInfo,
+} from '@/lib/clerk-sync';
+import type { Database } from '@/lib/db';
+import * as schema from '@/lib/db/schema';
+import { getWeekStart, getWeekStartDateKey, toDateKey } from '@/lib/week';
+
+const {
+  activityCategories,
+  categoryRules,
+  holidays,
+  projectMembers,
+  projects,
+  timeEntries,
+  timesheets,
+  users,
+} = schema;
+
+config({ path: '.env.local', quiet: true });
+
+const LOCAL_ORG: ClerkOrgInfo = { id: 'org_seed_local', name: 'FocusTracker Demo', slug: null };
+
+const SEED_USERS = {
+  admin: {
+    id: 'user_seed_admin',
+    email: 'ayesha.khan@focustracker.test',
+    fullName: 'Ayesha Khan',
+    role: 'admin',
+    designation: 'Operations Lead',
+  },
+  manager: {
+    id: 'user_seed_manager',
+    email: 'sara.ahmed@focustracker.test',
+    fullName: 'Sara Ahmed',
+    role: 'manager',
+    designation: 'Engineering Manager',
+  },
+  employee1: {
+    id: 'user_seed_employee_1',
+    email: 'ali.raza@focustracker.test',
+    fullName: 'Ali Raza',
+    role: 'employee',
+    designation: 'Software Engineer',
+  },
+  employee2: {
+    id: 'user_seed_employee_2',
+    email: 'hina.malik@focustracker.test',
+    fullName: 'Hina Malik',
+    role: 'employee',
+    designation: 'Product Designer',
+  },
+} as const;
+
+const DEFAULT_CATEGORIES = [
+  {
+    name: 'Development',
+    color: '#3b82f6',
+    productivityType: 'productive',
+    rules: [
+      ['app', 'Code.exe'],
+      ['app', 'code'],
+      ['app', 'idea64.exe'],
+      ['domain', 'github.com'],
+      ['domain', 'stackoverflow.com'],
+    ],
+  },
+  {
+    name: 'Communication',
+    color: '#8b5cf6',
+    productivityType: 'neutral',
+    rules: [
+      ['app', 'slack.exe'],
+      ['app', 'ms-teams.exe'],
+      ['domain', 'mail.google.com'],
+      ['domain', 'outlook.office.com'],
+    ],
+  },
+  {
+    name: 'Browsing',
+    color: '#f59e0b',
+    productivityType: 'unproductive',
+    rules: [
+      ['domain', 'youtube.com'],
+      ['domain', 'facebook.com'],
+      ['domain', 'x.com'],
+      ['domain', 'reddit.com'],
+    ],
+  },
+  {
+    name: 'Design',
+    color: '#ec4899',
+    productivityType: 'productive',
+    rules: [
+      ['app', 'Figma.exe'],
+      ['domain', 'figma.com'],
+      ['title_keyword', 'photoshop'],
+    ],
+  },
+] as const;
+
+const DESCRIPTIONS = [
+  'Sprint planning and ticket grooming',
+  'Implemented API endpoints',
+  'Code review and fixes',
+  'Bug fixing — timesheet grid',
+  'UI polish and accessibility pass',
+  'Design review with team',
+  'Wrote unit tests',
+  'Refactored data layer',
+] as const;
+
+type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
+
+async function resolveOrg(clerk: ReturnType<typeof createClerkClient> | null) {
+  const forced = process.env.SEED_ORG_ID?.trim();
+  if (clerk) {
+    if (forced) {
+      const o = await clerk.organizations.getOrganization({ organizationId: forced });
+      return { org: { id: o.id, name: o.name, slug: o.slug }, fromClerk: true };
+    }
+    const list = await clerk.organizations.getOrganizationList({ limit: 10 });
+    if (list.data.length > 1) {
+      const ids = list.data.map((o) => `${o.id} (${o.name})`).join(', ');
+      throw new Error(`Multiple Clerk organizations found — set SEED_ORG_ID. Found: ${ids}`);
+    }
+    const o = list.data[0];
+    if (o) return { org: { id: o.id, name: o.name, slug: o.slug }, fromClerk: true };
+  } else if (forced) {
+    return { org: { ...LOCAL_ORG, id: forced }, fromClerk: false };
+  }
+  return { org: LOCAL_ORG, fromClerk: false };
+}
+
+async function backfillClerkMembers(
+  tx: Tx,
+  clerk: ReturnType<typeof createClerkClient>,
+  org: ClerkOrgInfo,
+) {
+  const memberships = await clerk.organizations.getOrganizationMembershipList({
+    organizationId: org.id,
+    limit: 100,
+  });
+  const synced: string[] = [];
+  for (const m of memberships.data) {
+    const userId = m.publicUserData?.userId;
+    if (!userId) continue;
+    const user = clerkUserToInfo(await clerk.users.getUser(userId));
+    const result = await upsertMember(tx, {
+      org,
+      user,
+      clerkRole: m.role,
+      metadata: parseMembershipMetadata(m.publicMetadata),
+    });
+    synced.push(`${user.email} → ${result.role}${result.joined ? ' (new)' : ''}`);
+  }
+  return synced;
+}
+
+/** UTC instant for a local wall-clock time on a `yyyy-MM-dd` date. */
+const at = (dateKey: string, hhmm: string, tz: string) =>
+  fromZonedTime(`${dateKey}T${hhmm}:00`, tz);
+
+/** `yyyy-MM-dd` keys for Mon–Fri of the week starting at `weekStartKey`. */
+function weekdayKeys(weekStartKey: string, tz: string): string[] {
+  const monNoon = at(weekStartKey, '12:00', tz).getTime();
+  return [0, 1, 2, 3, 4].map((i) => toDateKey(new Date(monNoon + i * 86_400_000), tz));
+}
+
+async function main() {
+  const dbUrl = process.env.DIRECT_DATABASE_URL || process.env.DATABASE_URL;
+  if (!dbUrl) throw new Error('Set DIRECT_DATABASE_URL or DATABASE_URL in .env.local');
+
+  const client = postgres(dbUrl, { prepare: false, max: 1 });
+  const db: Database = drizzle(client, { schema });
+  const clerk = process.env.CLERK_SECRET_KEY
+    ? createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY })
+    : null;
+
+  try {
+    const { org, fromClerk } = await resolveOrg(clerk);
+    console.log(`Organization: ${org.name} (${org.id})${fromClerk ? ' [Clerk]' : ' [local]'}`);
+
+    const summary = await db.transaction(async (tx) => {
+      const { timezone: tz } = await upsertOrganization(tx, org);
+
+      // 1. Real Clerk members
+      const realMembers = fromClerk && clerk ? await backfillClerkMembers(tx, clerk, org) : [];
+
+      // 2. Demo users (manager first — employees reference her)
+      const managerId = SEED_USERS.manager.id;
+      for (const u of [
+        SEED_USERS.admin,
+        SEED_USERS.manager,
+        SEED_USERS.employee1,
+        SEED_USERS.employee2,
+      ]) {
+        const values = {
+          organizationId: org.id,
+          email: u.email,
+          fullName: u.fullName,
+          role: u.role,
+          designation: u.designation,
+          department: u.role === 'admin' ? 'Operations' : 'Engineering',
+          managerId: u.role === 'employee' ? managerId : null,
+          timezone: tz,
+          isActive: true,
+        };
+        await tx
+          .insert(users)
+          .values({ id: u.id, ...values })
+          .onConflictDoUpdate({ target: users.id, set: values });
+      }
+
+      // 3. Projects + members
+      const projectDefs = [
+        {
+          code: 'WEB',
+          name: 'Website Revamp',
+          description: 'Marketing website redesign and rebuild.',
+          color: '#3b82f6',
+          isBillableDefault: true,
+          budgetHours: 400,
+          members: [
+            [SEED_USERS.manager.id, 'lead'],
+            [SEED_USERS.employee1.id, 'member'],
+            [SEED_USERS.employee2.id, 'member'],
+          ],
+        },
+        {
+          code: 'INT',
+          name: 'Internal Tools',
+          description: 'FocusTracker and other internal tooling.',
+          color: '#10b981',
+          isBillableDefault: false,
+          budgetHours: null,
+          members: [
+            [SEED_USERS.manager.id, 'lead'],
+            [SEED_USERS.employee1.id, 'member'],
+          ],
+        },
+      ] as const;
+
+      const projectIds: Record<'WEB' | 'INT', { id: string; billable: boolean }> = {
+        WEB: { id: '', billable: true },
+        INT: { id: '', billable: false },
+      };
+      for (const p of projectDefs) {
+        const values = {
+          organizationId: org.id,
+          name: p.name,
+          code: p.code,
+          description: p.description,
+          color: p.color,
+          isBillableDefault: p.isBillableDefault,
+          budgetHours: p.budgetHours,
+          status: 'active' as const,
+          createdBy: SEED_USERS.admin.id,
+        };
+        const [row] = await tx
+          .insert(projects)
+          .values(values)
+          .onConflictDoUpdate({ target: [projects.organizationId, projects.code], set: values })
+          .returning({ id: projects.id });
+        if (!row) throw new Error(`Failed to upsert project ${p.code}`);
+        projectIds[p.code] = { id: row.id, billable: p.isBillableDefault };
+        await tx
+          .insert(projectMembers)
+          .values(
+            p.members.map(([userId, roleInProject]) => ({
+              organizationId: org.id,
+              projectId: row.id,
+              userId,
+              roleInProject,
+            })),
+          )
+          .onConflictDoNothing();
+      }
+
+      // 4. Timesheets + time entries (last week + current week)
+      const now = new Date();
+      const todayKey = toDateKey(now, tz);
+      const currentWeekKey = getWeekStartDateKey(now, tz);
+      const lastWeekKey = getWeekStartDateKey(
+        new Date(getWeekStart(now, tz).getTime() - 3 * 86_400_000),
+        tz,
+      );
+
+      const demoUserIds = [SEED_USERS.employee1.id, SEED_USERS.employee2.id];
+      await tx
+        .delete(timeEntries)
+        .where(
+          and(
+            inArray(timeEntries.userId, demoUserIds),
+            inArray(timeEntries.weekStartDate, [lastWeekKey, currentWeekKey]),
+          ),
+        );
+
+      let descIdx = 0;
+      const buildEntries = (userId: string, weekKey: string, startHHMM: '09:00' | '08:30') => {
+        const rows: (typeof timeEntries.$inferInsert)[] = [];
+        for (const [dayIdx, dayKey] of weekdayKeys(weekKey, tz).entries()) {
+          if (dayKey > todayKey) continue;
+          const blocks: [string, string, 'WEB' | 'INT'][] = [
+            [startHHMM, '13:00', dayIdx % 2 === 0 ? 'WEB' : 'INT'],
+            ['14:00', '17:30', userId === SEED_USERS.employee2.id ? 'WEB' : 'INT'],
+          ];
+          for (const [from, to, code] of blocks) {
+            const start = at(dayKey, from, tz);
+            const end = at(dayKey, to, tz);
+            if (end > now) continue; // never seed future time
+            const project = projectIds[code];
+            rows.push({
+              organizationId: org.id,
+              userId,
+              projectId: project.id,
+              entryDate: dayKey,
+              startTime: start,
+              endTime: end,
+              durationSeconds: Math.round((end.getTime() - start.getTime()) / 1000),
+              description: DESCRIPTIONS[descIdx++ % DESCRIPTIONS.length] ?? '',
+              isBillable: project.billable,
+              source: descIdx % 3 === 0 ? 'timer' : 'manual',
+              weekStartDate: weekKey,
+            });
+          }
+        }
+        return rows;
+      };
+
+      const sheets = [
+        { user: SEED_USERS.employee1, week: lastWeekKey, status: 'approved', start: '09:00' },
+        { user: SEED_USERS.employee2, week: lastWeekKey, status: 'submitted', start: '08:30' },
+        { user: SEED_USERS.employee1, week: currentWeekKey, status: 'draft', start: '09:00' },
+      ] as const;
+
+      const lastFriday = weekdayKeys(lastWeekKey, tz)[4] ?? lastWeekKey;
+      const submittedAt = at(lastFriday, '18:00', tz);
+      const approvedAt = new Date(Math.min(at(currentWeekKey, '10:00', tz).getTime(), now.getTime()));
+
+      let entryCount = 0;
+      const sheetSummary: string[] = [];
+      for (const s of sheets) {
+        const entries = buildEntries(s.user.id, s.week, s.start);
+        if (entries.length > 0) await tx.insert(timeEntries).values(entries);
+        entryCount += entries.length;
+        const totalSeconds = entries.reduce((sum, e) => sum + e.durationSeconds, 0);
+        const values = {
+          organizationId: org.id,
+          status: s.status,
+          totalSeconds,
+          submittedAt: s.status === 'draft' ? null : submittedAt,
+          approvedBy: s.status === 'approved' ? managerId : null,
+          approvedAt: s.status === 'approved' ? approvedAt : null,
+          rejectionReason: null,
+        };
+        await tx
+          .insert(timesheets)
+          .values({ userId: s.user.id, weekStartDate: s.week, ...values })
+          .onConflictDoUpdate({
+            target: [timesheets.userId, timesheets.weekStartDate],
+            set: values,
+          });
+        sheetSummary.push(
+          `${s.user.fullName} · week ${s.week} · ${s.status} · ${(totalSeconds / 3600).toFixed(1)}h`,
+        );
+      }
+
+      // 5. Default activity categories + rules (rules only for categories without any)
+      for (const c of DEFAULT_CATEGORIES) {
+        await tx
+          .insert(activityCategories)
+          .values({
+            organizationId: org.id,
+            name: c.name,
+            color: c.color,
+            productivityType: c.productivityType,
+            isDefault: true,
+          })
+          .onConflictDoNothing({
+            target: [activityCategories.organizationId, activityCategories.name],
+          });
+      }
+      const cats = await tx
+        .select({ id: activityCategories.id, name: activityCategories.name })
+        .from(activityCategories)
+        .where(
+          and(
+            eq(activityCategories.organizationId, org.id),
+            inArray(
+              activityCategories.name,
+              DEFAULT_CATEGORIES.map((c) => c.name),
+            ),
+          ),
+        );
+      let ruleCount = 0;
+      for (const cat of cats) {
+        const [{ n } = { n: 0 }] = await tx
+          .select({ n: sql<number>`count(*)::int` })
+          .from(categoryRules)
+          .where(eq(categoryRules.categoryId, cat.id));
+        if (n > 0) continue;
+        const def = DEFAULT_CATEGORIES.find((c) => c.name === cat.name);
+        if (!def) continue;
+        await tx.insert(categoryRules).values(
+          def.rules.map(([matchType, matchValue]) => ({
+            organizationId: org.id,
+            categoryId: cat.id,
+            matchType,
+            matchValue,
+          })),
+        );
+        ruleCount += def.rules.length;
+      }
+
+      // 6. One holiday next month (15th)
+      const holidayDate = format(addMonths(new Date(`${todayKey}T12:00:00`), 1), 'yyyy-MM-15');
+      await tx
+        .insert(holidays)
+        .values({ organizationId: org.id, name: 'Company Foundation Day', date: holidayDate })
+        .onConflictDoNothing({ target: [holidays.organizationId, holidays.date] });
+
+      return {
+        tz,
+        realMembers,
+        weeks: { lastWeekKey, currentWeekKey },
+        sheetSummary,
+        entryCount,
+        categories: cats.length,
+        ruleCount,
+        holidayDate,
+      };
+    });
+
+    console.log(`Timezone: ${summary.tz}`);
+    console.log(
+      `Real Clerk members synced: ${summary.realMembers.length ? summary.realMembers.join('; ') : 'none'}`,
+    );
+    console.log(
+      'Demo users: Ayesha Khan (admin), Sara Ahmed (manager), Ali Raza + Hina Malik (employees → Sara)',
+    );
+    console.log('Projects: WEB Website Revamp (Sara lead, Ali, Hina) · INT Internal Tools (Sara lead, Ali)');
+    console.log(`Weeks: last ${summary.weeks.lastWeekKey}, current ${summary.weeks.currentWeekKey}`);
+    for (const line of summary.sheetSummary) console.log(`Timesheet: ${line}`);
+    console.log(`Time entries: ${summary.entryCount}`);
+    console.log(`Activity categories: ${summary.categories} (new rules: ${summary.ruleCount})`);
+    console.log(`Holiday: Company Foundation Day on ${summary.holidayDate}`);
+    console.log('Seed complete.');
+  } finally {
+    await client.end();
+  }
+}
+
+main().catch((error: unknown) => {
+  console.error(error);
+  process.exit(1);
+});
