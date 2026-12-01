@@ -1,7 +1,10 @@
 import 'server-only';
 
+import { AVATAR_MAX_BYTES, AVATAR_MIME_TYPES, AVATARS_BUCKET } from '@/lib/avatar';
+
 /**
- * Supabase Storage helper for screenshots (private bucket `screenshots`).
+ * Supabase Storage helper for screenshots (private bucket `screenshots`) and
+ * avatars (public bucket `avatars`).
  * Talks to the Storage REST API with the service-role key (server only) —
  * no supabase-js dependency needed. Path convention (02-database-schema.md):
  *   {organization_id}/{user_id}/{YYYY-MM-DD}/{uuid}.jpg
@@ -123,4 +126,67 @@ export async function createSignedUrls(
     console.error('[storage] batch sign failed:', error instanceof Error ? error.message : error);
   }
   return out;
+}
+
+// ─── Avatars (public bucket `avatars`, modules/settings.md §7) ─────────────
+
+let avatarsBucketReady = false;
+
+/** Create the public `avatars` bucket on first use if it doesn't exist (idempotent). */
+async function ensureAvatarsBucket(baseUrl: string, key: string): Promise<void> {
+  if (avatarsBucketReady) return;
+  const res = await fetch(`${baseUrl}/bucket`, {
+    method: 'POST',
+    headers: headers(key, { 'Content-Type': 'application/json' }),
+    body: JSON.stringify({
+      id: AVATARS_BUCKET,
+      name: AVATARS_BUCKET,
+      public: true,
+      file_size_limit: AVATAR_MAX_BYTES,
+      allowed_mime_types: [...AVATAR_MIME_TYPES],
+    }),
+    cache: 'no-store',
+  });
+  // 409 / "already exists" (some Storage versions answer 400) are fine.
+  if (!res.ok && res.status !== 409) {
+    const body = (await res.json().catch(() => null)) as { message?: string; error?: string } | null;
+    const msg = `${body?.message ?? ''} ${body?.error ?? ''}`.toLowerCase();
+    if (!msg.includes('exist') && !msg.includes('duplicate')) {
+      throw new StorageError(`Create bucket failed (${res.status}): ${msg.trim() || res.statusText}`, res.status);
+    }
+  }
+  avatarsBucketReady = true;
+}
+
+export function avatarStoragePath(orgId: string, userId: string, ext: 'jpg' | 'png' | 'webp'): string {
+  return `${orgId}/${userId}/avatar.${ext}`;
+}
+
+/**
+ * Upload (overwrite) a user's avatar and return its public URL. A `?v=` stamp
+ * busts CDN/browser caches since the path is stable.
+ */
+export async function uploadAvatar(path: string, bytes: Uint8Array, contentType: string): Promise<string> {
+  const { baseUrl, key } = storageEnv();
+  await ensureAvatarsBucket(baseUrl, key);
+  const res = await fetch(`${baseUrl}/object/${AVATARS_BUCKET}/${encodePath(path)}`, {
+    method: 'POST',
+    headers: headers(key, { 'Content-Type': contentType, 'x-upsert': 'true', 'Cache-Control': 'max-age=3600' }),
+    body: Buffer.from(bytes),
+    cache: 'no-store',
+  });
+  if (!res.ok) throw await failure(res, 'Avatar upload');
+  return `${baseUrl}/object/public/${AVATARS_BUCKET}/${encodePath(path)}?v=${Date.now()}`;
+}
+
+/** Best-effort removal of other-extension leftovers when the format changes. */
+export async function removeAvatars(paths: string[]): Promise<void> {
+  if (paths.length === 0) return;
+  const { baseUrl, key } = storageEnv();
+  await fetch(`${baseUrl}/object/${AVATARS_BUCKET}`, {
+    method: 'DELETE',
+    headers: headers(key, { 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ prefixes: paths }),
+    cache: 'no-store',
+  }).catch(() => undefined);
 }

@@ -5,6 +5,7 @@ import {
   Clock,
   Coffee,
   FolderKanban,
+  KeyRound,
   LayoutDashboard,
   Monitor,
   Settings,
@@ -62,6 +63,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { title: 'Organization', href: '/settings/org', icon: Settings },
       { title: 'Profile', href: '/settings/profile', icon: UserCog },
+      { title: 'Desktop Agent', href: '/settings/desktop-agent', icon: KeyRound },
     ],
   },
 ];

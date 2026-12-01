@@ -49,6 +49,15 @@ export class ConflictError extends Error {
   }
 }
 
+/** Unique-violation from Postgres (race on a unique constraint). Drizzle wraps it in `cause`. */
+export function isUniqueViolation(error: unknown): boolean {
+  for (let e = error, depth = 0; e && typeof e === 'object' && depth < 3; depth++) {
+    if ('code' in e && e.code === '23505') return true;
+    e = 'cause' in e ? e.cause : undefined;
+  }
+  return false;
+}
+
 /** Map a thrown error to a JSON response for Route Handlers. */
 export function errorResponse(error: unknown): NextResponse {
   if (error instanceof ZodError) {

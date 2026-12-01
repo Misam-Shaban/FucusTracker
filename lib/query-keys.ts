@@ -64,5 +64,9 @@ export const qk = {
     manager: () => ['dashboard', 'manager'] as const,
     admin: () => ['dashboard', 'admin'] as const,
   },
-  settings: { org: () => ['settings-org'] as const },
+  settings: {
+    org: () => ['settings-org'] as const,
+    categories: () => ['settings-categories'] as const,
+    agentKeys: () => ['agent-keys'] as const,
+  },
 };

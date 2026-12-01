@@ -6,7 +6,7 @@ import { revalidatePath } from 'next/cache';
 import { runAction } from '@/lib/actions/result';
 import { db, type DbExecutor } from '@/lib/db';
 import { projectMembers, projects, users, type Project, type User } from '@/lib/db/schema';
-import { ConflictError, ForbiddenError, NotFoundError } from '@/lib/errors';
+import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError } from '@/lib/errors';
 import { canEditProject, getCurrentUser, requireRole } from '@/lib/permissions';
 import { getProjectInOrg } from '@/lib/queries/projects.queries';
 import {
@@ -71,15 +71,6 @@ async function assertActiveUsers(ex: DbExecutor, organizationId: string, ids: st
   if (rows.length !== new Set(ids).size) {
     throw new ForbiddenError('Members must be active users in your organization');
   }
-}
-
-/** Unique-violation from Postgres (race on the code unique constraint). Drizzle wraps it in `cause`. */
-function isUniqueViolation(error: unknown): boolean {
-  for (let e = error, depth = 0; e && typeof e === 'object' && depth < 3; depth++) {
-    if ('code' in e && e.code === '23505') return true;
-    e = 'cause' in e ? e.cause : undefined;
-  }
-  return false;
 }
 
 export async function createProject(input: ProjectInput): Promise<ActionResult<{ id: string }>> {

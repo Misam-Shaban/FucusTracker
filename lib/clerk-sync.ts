@@ -1,6 +1,7 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
+import { AVATAR_PUBLIC_URL_FRAGMENT } from '@/lib/avatar';
 import type { DbExecutor } from '@/lib/db';
 import { organizations, ROLES, users, type Role } from '@/lib/db/schema';
 
@@ -108,9 +109,18 @@ export async function upsertOrganization(ex: DbExecutor, org: ClerkOrgInfo) {
     .returning({
       timezone: organizations.timezone,
       defaultWeeklyCapacityHours: organizations.defaultWeeklyCapacityHours,
+      defaultWorkingDays: organizations.defaultWorkingDays,
     });
   if (!row) throw new Error(`Failed to upsert organization ${org.id}`);
   return row;
+}
+
+/**
+ * Clerk's image URL, unless the user uploaded their own avatar to our Storage
+ * bucket (Settings → Profile) — that one wins over Clerk sync.
+ */
+function clerkAvatar(clerkUrl: string | null) {
+  return sql`CASE WHEN ${users.avatarUrl} LIKE ${`%${AVATAR_PUBLIC_URL_FRAGMENT}%`} THEN ${users.avatarUrl} ELSE ${clerkUrl} END`;
 }
 
 /** Returns managerId only if it is an active manager/admin in the same org. */
@@ -170,7 +180,7 @@ export async function upsertMember(
   if (existing && existing.isActive && existing.organizationId === org.id) {
     await ex
       .update(users)
-      .set({ email: user.email, fullName: user.fullName, avatarUrl: user.avatarUrl })
+      .set({ email: user.email, fullName: user.fullName, avatarUrl: clerkAvatar(user.avatarUrl) })
       .where(eq(users.id, user.id));
     return { joined: false, role: existing.role };
   }
@@ -188,6 +198,7 @@ export async function upsertMember(
     designation: metadata.designation ?? null,
     timezone: orgDefaults.timezone,
     weeklyCapacityHours: metadata.weeklyCapacityHours ?? orgDefaults.defaultWeeklyCapacityHours,
+    workingDays: orgDefaults.defaultWorkingDays,
     isActive: true,
     joinedAt: new Date(),
   };
@@ -204,7 +215,7 @@ export async function upsertMember(
 export async function syncUserProfile(ex: DbExecutor, user: ClerkUserInfo): Promise<void> {
   await ex
     .update(users)
-    .set({ email: user.email, fullName: user.fullName, avatarUrl: user.avatarUrl })
+    .set({ email: user.email, fullName: user.fullName, avatarUrl: clerkAvatar(user.avatarUrl) })
     .where(eq(users.id, user.id));
 }
 

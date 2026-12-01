@@ -35,6 +35,11 @@ export const organizations = pgTable(
     screenshotIntervalMinutes: smallint('screenshot_interval_minutes').notNull().default(10),
     screenshotRetentionDays: smallint('screenshot_retention_days').notNull().default(30),
     defaultWeeklyCapacityHours: smallint('default_weekly_capacity_hours').notNull().default(40),
+    // Working days given to new members (0=Sun..6=Sat). Existing users keep their own.
+    defaultWorkingDays: smallint('default_working_days')
+      .array()
+      .notNull()
+      .default(sql`'{1,2,3,4,5}'::smallint[]`),
     sensitivePatterns: text('sensitive_patterns')
       .array()
       .notNull()

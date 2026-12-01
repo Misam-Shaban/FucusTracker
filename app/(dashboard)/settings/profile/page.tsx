@@ -1,4 +1,4 @@
-import { ProfileEditForm } from '@/components/team/ProfileEditForm';
+import { ProfileSettingsForm } from '@/components/settings/ProfileSettingsForm';
 import { ROLE_LABELS } from '@/components/team/UserBadges';
 import { getCurrentUser } from '@/lib/auth';
 
@@ -11,17 +11,18 @@ export default async function ProfilePage() {
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">Profile</h1>
         <p className="text-sm text-muted-foreground">
-          {user.email} · {ROLE_LABELS[user.role]}. Role, manager, department and capacity are set by
-          an admin. Email is managed in your account settings.
+          {ROLE_LABELS[user.role]}. Role, manager, department and capacity are set by an admin.
         </p>
       </div>
-      <ProfileEditForm
+      <ProfileSettingsForm
         user={{
           id: user.id,
+          email: user.email,
           fullName: user.fullName,
           phone: user.phone,
           avatarUrl: user.avatarUrl,
           timezone: user.timezone,
+          weeklyCapacityHours: user.weeklyCapacityHours,
         }}
       />
     </div>

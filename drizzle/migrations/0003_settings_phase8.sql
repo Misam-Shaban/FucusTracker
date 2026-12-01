@@ -1,0 +1,3 @@
+ALTER TABLE "audit_logs" DROP CONSTRAINT "audit_logs_target_type_check";--> statement-breakpoint
+ALTER TABLE "organizations" ADD COLUMN "default_working_days" smallint[] DEFAULT '{1,2,3,4,5}'::smallint[] NOT NULL;--> statement-breakpoint
+ALTER TABLE "audit_logs" ADD CONSTRAINT "audit_logs_target_type_check" CHECK ("audit_logs"."target_type" IN ('timesheet', 'user', 'time_entry', 'attendance_record', 'organization', 'activity_category', 'agent_api_key'));
