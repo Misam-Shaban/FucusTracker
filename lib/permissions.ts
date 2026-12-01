@@ -3,7 +3,7 @@ import 'server-only';
 import type { Project, ProjectMemberRole, Role, TimesheetStatus, User } from '@/lib/db/schema';
 import { ForbiddenError } from '@/lib/errors';
 import { getProjectMemberRole } from '@/lib/queries/project-members.queries';
-import { getUserManagerId } from '@/lib/queries/users.queries';
+import { getUserManagerId, listOrgUserIds } from '@/lib/queries/users.queries';
 import { isEditableStatus } from '@/lib/timesheet';
 
 export { getCurrentUser, requireAuth, type CurrentUser } from '@/lib/auth';
@@ -153,4 +153,20 @@ export async function canEditEntriesOf(
       ? await isDirectReport(actor.id, ownerId, actor.organizationId)
       : false;
   return entryEditableBy(actor, ownerId, status, direct);
+}
+
+// ─── Reports (modules/reports-time.md §2, §6) ───────────────────────────────
+
+/**
+ * User IDs whose report data `user` may see: Employee → self; Manager → self +
+ * direct reports; Admin → everyone in the org. Requested `users` filters are
+ * intersected with this list (lib/reports/scope.ts) — never trusted directly.
+ */
+export async function getAllowedUserIds(user: Actor): Promise<string[]> {
+  if (user.role === 'employee') return [user.id];
+  if (user.role === 'manager') {
+    const reports = await listOrgUserIds(user.organizationId, user.id);
+    return [user.id, ...reports.filter((id) => id !== user.id)];
+  }
+  return listOrgUserIds(user.organizationId);
 }

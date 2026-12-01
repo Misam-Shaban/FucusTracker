@@ -26,6 +26,7 @@ export const qk = {
   reports: {
     timeSummary: (f: Filters) => ['reports-time-summary', f] as const,
     timeDetails: (f: Filters) => ['reports-time-details', f] as const,
+    timeByDay: (f: Filters) => ['reports-time-by-day', f] as const,
     activitiesSummary: (f: Filters) => ['reports-act-summary', f] as const,
     sitesApps: (f: Filters) => ['reports-sites-apps', f] as const,
     categories: (f: Filters) => ['reports-categories', f] as const,

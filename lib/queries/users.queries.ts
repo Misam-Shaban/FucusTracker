@@ -229,3 +229,14 @@ export async function getUserDetail(
     },
   };
 }
+
+/**
+ * IDs of users in the org (active or not, so historical data stays reportable).
+ * With `managerId`, only that manager's direct reports.
+ */
+export async function listOrgUserIds(organizationId: string, managerId?: string): Promise<string[]> {
+  const conditions: SQL[] = [eq(users.organizationId, organizationId)];
+  if (managerId) conditions.push(eq(users.managerId, managerId));
+  const rows = await db.select({ id: users.id }).from(users).where(and(...conditions));
+  return rows.map((r) => r.id);
+}
