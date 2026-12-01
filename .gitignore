@@ -49,11 +49,9 @@ node_modules/
 dist/
 build/
 coverage/
-docs/
 public/
 *.log
 *.lock
-pnpm-lock.yaml
 .git/
 .claude/skills/
 .claude/plugins/

@@ -3,6 +3,7 @@ import 'server-only';
 import { ZodError } from 'zod';
 
 import {
+  BadRequestError,
   ConflictError,
   ForbiddenError,
   NotFoundError,
@@ -24,6 +25,9 @@ export function toActionError(error: unknown): ActionResult<never> {
   if (error instanceof ZodError) {
     return { success: false, error: 'Validation failed', code: 'VALIDATION', details: error.issues };
   }
+  if (error instanceof BadRequestError) {
+    return { success: false, error: error.message, code: 'BAD_REQUEST' };
+  }
   if (error instanceof UnauthenticatedError) {
     return { success: false, error: error.message, code: 'UNAUTHENTICATED' };
   }
@@ -34,7 +38,9 @@ export function toActionError(error: unknown): ActionResult<never> {
     return { success: false, error: error.message, code: 'NOT_FOUND' };
   }
   if (error instanceof ConflictError) {
-    return { success: false, error: error.message, code: 'CONFLICT' };
+    return error.details === undefined
+      ? { success: false, error: error.message, code: 'CONFLICT' }
+      : { success: false, error: error.message, code: 'CONFLICT', details: error.details };
   }
   console.error(error);
   return { success: false, error: 'Something went wrong. Please try again.', code: 'INTERNAL' };

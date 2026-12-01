@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  addDaysToDateKey,
   dateKeyToUTC,
   formatInTZ,
   getWeekRange,
   getWeekStart,
+  getWeekDateKeys,
   getWeekStartDateKey,
+  getWeekStartForDateKey,
+  isDateKey,
   isValidTimeZone,
+  isWeekStartKey,
+  todayDateKey,
   toDateKey,
   toUTC,
 } from './week';
@@ -123,5 +129,53 @@ describe('date key helpers', () => {
   it('isValidTimeZone', () => {
     expect(isValidTimeZone('Asia/Karachi')).toBe(true);
     expect(isValidTimeZone('Mars/Olympus')).toBe(false);
+  });
+});
+
+describe('date-key arithmetic', () => {
+  it('isDateKey accepts real dates only', () => {
+    expect(isDateKey('2026-12-01')).toBe(true);
+    expect(isDateKey('2028-02-29')).toBe(true);
+    expect(isDateKey('2026-02-29')).toBe(false);
+    expect(isDateKey('2026-13-01')).toBe(false);
+    expect(isDateKey('2026-1-01')).toBe(false);
+  });
+
+  it('getWeekStartForDateKey snaps to Monday, independent of server TZ', () => {
+    expect(getWeekStartForDateKey('2026-12-01')).toBe('2026-11-30'); // Tue
+    expect(getWeekStartForDateKey('2026-11-30')).toBe('2026-11-30'); // Mon
+    expect(getWeekStartForDateKey('2026-12-06')).toBe('2026-11-30'); // Sun
+    expect(getWeekStartForDateKey('2026-03-08')).toBe('2026-03-02'); // US DST day
+    expect(getWeekStartForDateKey('2026-10-25')).toBe('2026-10-19'); // EU DST end
+  });
+
+  it('isWeekStartKey only for Mondays', () => {
+    expect(isWeekStartKey('2026-11-30')).toBe(true);
+    expect(isWeekStartKey('2026-12-01')).toBe(false);
+    expect(isWeekStartKey('nope')).toBe(false);
+  });
+
+  it('addDaysToDateKey crosses months and years', () => {
+    expect(addDaysToDateKey('2026-12-31', 1)).toBe('2027-01-01');
+    expect(addDaysToDateKey('2026-03-01', -1)).toBe('2026-02-28');
+    expect(addDaysToDateKey('2026-11-30', -7)).toBe('2026-11-23');
+  });
+
+  it('getWeekDateKeys returns Mon–Sun', () => {
+    expect(getWeekDateKeys('2026-12-28')).toEqual([
+      '2026-12-28',
+      '2026-12-29',
+      '2026-12-30',
+      '2026-12-31',
+      '2027-01-01',
+      '2027-01-02',
+      '2027-01-03',
+    ]);
+  });
+
+  it('todayDateKey is user-local', () => {
+    const now = new Date('2026-12-01T20:00:00Z');
+    expect(todayDateKey('Asia/Karachi', now)).toBe('2026-12-02');
+    expect(todayDateKey('America/Los_Angeles', now)).toBe('2026-12-01');
   });
 });

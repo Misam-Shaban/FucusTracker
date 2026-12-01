@@ -30,9 +30,11 @@ vi.mock('@/lib/auth', () => ({
 
 const {
   canApproveTimesheet,
+  canEditEntriesOf,
   canEditProject,
   canViewProject,
   canViewUser,
+  entryEditableBy,
   hasRole,
   isDirectReport,
   requireRole,
@@ -168,5 +170,36 @@ describe('project permissions', () => {
     expect(await canEditProject(otherManager, project)).toBe(true); // lead
     expect(await canEditProject(employee, project)).toBe(false);
     expect(await canEditProject(admin, { ...project, organizationId: OTHER_ORG })).toBe(false);
+  });
+});
+
+describe('time entry permissions', () => {
+  const statuses = ['draft', 'rejected', 'submitted', 'approved'] as const;
+
+  it('employee edits own entries only while draft/rejected', () => {
+    const allowed = statuses.filter((s) => entryEditableBy(employee, employee.id, s, false));
+    expect(allowed).toEqual(['draft', 'rejected']);
+    expect(entryEditableBy(employee, 'u_emp2', 'draft', false)).toBe(false);
+  });
+
+  it('manager edits own + direct reports until approved', () => {
+    const own = statuses.filter((s) => entryEditableBy(manager, manager.id, s, false));
+    expect(own).toEqual(['draft', 'rejected', 'submitted']);
+    expect(entryEditableBy(manager, employee.id, 'submitted', true)).toBe(true);
+    expect(entryEditableBy(manager, employee.id, 'approved', true)).toBe(false);
+    expect(entryEditableBy(manager, 'u_emp2', 'draft', false)).toBe(false);
+  });
+
+  it('admin edits anyone, any status', () => {
+    expect(statuses.every((s) => entryEditableBy(admin, employee.id, s, false))).toBe(true);
+  });
+
+  it('canEditEntriesOf resolves direct reports and org scope', async () => {
+    expect(await canEditEntriesOf(manager, 'u_emp', 'submitted')).toBe(true);
+    expect(await canEditEntriesOf(manager, 'u_emp2', 'draft')).toBe(false);
+    expect(await canEditEntriesOf(otherManager, 'u_emp2', 'draft')).toBe(true);
+    expect(await canEditEntriesOf(admin, 'u_emp', 'approved')).toBe(true);
+    expect(await canEditEntriesOf(admin, 'u_foreign', 'draft')).toBe(false);
+    expect(await canEditEntriesOf(employee, 'u_emp', 'submitted')).toBe(false);
   });
 });

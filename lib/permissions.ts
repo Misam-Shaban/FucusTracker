@@ -1,9 +1,10 @@
 import 'server-only';
 
-import type { Project, ProjectMemberRole, Role, User } from '@/lib/db/schema';
+import type { Project, ProjectMemberRole, Role, TimesheetStatus, User } from '@/lib/db/schema';
 import { ForbiddenError } from '@/lib/errors';
 import { getProjectMemberRole } from '@/lib/queries/project-members.queries';
 import { getUserManagerId } from '@/lib/queries/users.queries';
+import { isEditableStatus } from '@/lib/timesheet';
 
 export { getCurrentUser, requireAuth, type CurrentUser } from '@/lib/auth';
 export type { Role } from '@/lib/db/schema';
@@ -102,4 +103,39 @@ export async function canEditProject(actor: Actor, project: ProjectRef): Promise
   if (project.createdBy === actor.id) return true;
   const role = await getProjectMemberRole(actor.organizationId, project.id, actor.id);
   return projectEditableBy(actor, project, role);
+}
+
+// ─── TimeSheet (modules/timesheet.md §2) ────────────────────────────────────
+
+/**
+ * Pure rule: may `actor` create/edit/delete entries owned by `ownerId` in a week
+ * whose timesheet has `status`?
+ * - Employee: own entries, only while draft/rejected.
+ * - Manager: own or direct reports' entries until approved (approved → unlock first).
+ * - Admin: anyone in the org, any status.
+ */
+export function entryEditableBy(
+  actor: Actor,
+  ownerId: string,
+  status: TimesheetStatus,
+  ownerIsDirectReport: boolean,
+): boolean {
+  if (actor.role === 'admin') return true;
+  const isSelf = actor.id === ownerId;
+  if (actor.role === 'manager') return (isSelf || ownerIsDirectReport) && status !== 'approved';
+  return isSelf && isEditableStatus(status);
+}
+
+/** Async wrapper: resolves the direct-report relation when needed. Owner must be in actor's org. */
+export async function canEditEntriesOf(
+  actor: Actor,
+  ownerId: string,
+  status: TimesheetStatus,
+): Promise<boolean> {
+  if (actor.role === 'admin') return isUserInOrg(actor.organizationId, ownerId);
+  const direct =
+    actor.role === 'manager' && actor.id !== ownerId
+      ? await isDirectReport(actor.id, ownerId, actor.organizationId)
+      : false;
+  return entryEditableBy(actor, ownerId, status, direct);
 }

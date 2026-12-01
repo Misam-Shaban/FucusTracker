@@ -67,3 +67,42 @@ export function isValidTimeZone(tz: string): boolean {
     return false;
   }
 }
+
+// ─── Calendar-date (`yyyy-MM-dd`) arithmetic ─────────────────────────────────
+// A date key is already a user-local calendar date, so its week is pure calendar
+// math. Evaluate it in UTC, where every day is 24h, so the server's TZ and DST
+// never shift the result.
+
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** True if `key` is a real `yyyy-MM-dd` calendar date (rejects 2026-02-30). */
+export function isDateKey(key: string): boolean {
+  if (!DATE_KEY_RE.test(key)) return false;
+  const d = dateKeyToUTC(key, 'UTC');
+  return !Number.isNaN(d.getTime()) && toDateKey(d, 'UTC') === key;
+}
+
+/** Monday (`yyyy-MM-dd`) of the week containing the calendar date `key`. */
+export function getWeekStartForDateKey(key: string): string {
+  return getWeekStartDateKey(dateKeyToUTC(key, 'UTC'), 'UTC');
+}
+
+/** True if `key` is a valid date key that falls on a Monday. */
+export function isWeekStartKey(key: string): boolean {
+  return isDateKey(key) && getWeekStartForDateKey(key) === key;
+}
+
+/** `key` shifted by `days` calendar days. */
+export function addDaysToDateKey(key: string, days: number): string {
+  return toDateKey(addDays(dateKeyToUTC(key, 'UTC'), days), 'UTC');
+}
+
+/** The 7 date keys (Mon–Sun) of the week starting at `weekStartKey`. */
+export function getWeekDateKeys(weekStartKey: string): string[] {
+  return Array.from({ length: 7 }, (_, i) => addDaysToDateKey(weekStartKey, i));
+}
+
+/** Today's user-local date key in `tz`. */
+export function todayDateKey(tz: string, now: Date = new Date()): string {
+  return toDateKey(now, tz);
+}
