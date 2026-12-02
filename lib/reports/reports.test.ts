@@ -21,8 +21,14 @@ describe('resolveUserScope', () => {
   it('silently drops IDs outside the allowed list', () => {
     expect(resolveUserScope(allowed, ['r1', 'stranger'])).toEqual(['r1']);
   });
-  it('never widens to everyone when every requested ID is disallowed', () => {
-    expect(resolveUserScope(allowed, ['stranger'])).toEqual([]);
+  it('falls back to the allowed list when every requested ID is dropped (RT-04)', () => {
+    expect(resolveUserScope(['me'], ['stranger'])).toEqual(['me']);
+    expect(resolveUserScope(allowed, ['stranger'])).toEqual(allowed);
+  });
+  it('never returns an ID outside the allowed list', () => {
+    for (const requested of [['stranger'], ['stranger', 'r2'], undefined]) {
+      expect(resolveUserScope(allowed, requested).every((id) => allowed.includes(id))).toBe(true);
+    }
   });
 });
 
