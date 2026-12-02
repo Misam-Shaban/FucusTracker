@@ -38,7 +38,10 @@ export const timeEntrySchema = z
     }
     if (hasStart && hasEnd) {
       const ms = new Date(d.endTime!).getTime() - new Date(d.startTime!).getTime();
-      if (ms <= 0) {
+      // Exactly 24h means equal wall-clock times (09:00 → 09:00 next day): a
+      // zero-length entry typed by mistake, not a day-long one. (DST days are
+      // caught in the owner's timezone by validateEntryRange in the action.)
+      if (ms <= 0 || ms === MAX_ENTRY_SECONDS * 1000) {
         ctx.addIssue({ code: 'custom', path: ['endTime'], message: 'End time must be after start time' });
       } else if (ms > MAX_ENTRY_SECONDS * 1000) {
         ctx.addIssue({ code: 'custom', path: ['endTime'], message: 'An entry cannot exceed 24 hours' });

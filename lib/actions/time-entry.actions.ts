@@ -24,6 +24,7 @@ import {
   isRunningEntry,
   resolveEntryTiming,
   validateEntryDate,
+  validateEntryRange,
   weekStartForEntryDate,
   type EntryTiming,
 } from '@/lib/timesheet';
@@ -48,7 +49,9 @@ function revalidateTimesheetPages() {
 }
 
 function assertDate(data: TimeEntryData, timing: EntryTiming, tz: string) {
-  const error = validateEntryDate(data.entryDate, timing.startTime, tz);
+  const error =
+    validateEntryRange(timing.startTime, timing.endTime, tz) ??
+    validateEntryDate(data.entryDate, timing.startTime, tz);
   if (error) throw new BadRequestError(error);
 }
 

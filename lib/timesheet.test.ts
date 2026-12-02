@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildEntryPayload,
+  validateEntryRange,
   buildWeekGrid,
   findOverlap,
   intervalsOverlap,
@@ -176,6 +177,14 @@ describe('buildEntryPayload', () => {
     expect(buildEntryPayload({ ...base, start: '' }, 'UTC')).toMatchObject({ ok: false, field: 'start' });
   });
 
+  it('rejects end equal to start (TS-04) instead of treating it as a 24h overnight entry', () => {
+    expect(buildEntryPayload({ ...base, start: '09:00', end: '09:00' }, 'UTC')).toEqual({
+      ok: false,
+      field: 'end',
+      message: 'End time must be after start time',
+    });
+  });
+
   it('handles DST in the owner timezone (New York, 2026-03-08)', () => {
     const r = buildEntryPayload(
       { ...base, entryDate: '2026-03-08', start: '01:00', end: '04:00' },
@@ -227,5 +236,25 @@ describe('buildWeekGrid', () => {
   it('groups project-less (non-idle) entries in a "No project" row', () => {
     const grid = buildWeekGrid([e({ projectId: null, projectName: null })], '2026-11-30');
     expect(grid.rows[0]).toMatchObject({ key: 'none', projectName: 'No project' });
+  });
+});
+
+describe('validateEntryRange', () => {
+  it('rejects equal wall-clock start/end in the owner timezone, including across DST', () => {
+    // 2026-03-07 09:00 EST → 2026-03-08 09:00 EDT is only 23h but still "09:00 → 09:00".
+    expect(
+      validateEntryRange(
+        new Date('2026-03-07T14:00:00Z'),
+        new Date('2026-03-08T13:00:00Z'),
+        'America/New_York',
+      ),
+    ).toBe('End time must be after start time');
+  });
+
+  it('accepts real ranges and ignores duration-only entries', () => {
+    expect(
+      validateEntryRange(new Date('2026-12-01T09:00:00Z'), new Date('2026-12-01T11:00:00Z'), 'UTC'),
+    ).toBeNull();
+    expect(validateEntryRange(null, null, 'UTC')).toBeNull();
   });
 });

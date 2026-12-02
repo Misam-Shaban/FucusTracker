@@ -93,6 +93,16 @@ describe('timeEntrySchema', () => {
     ).toBe(false);
   });
 
+  it('rejects a zero-length range that wrapped to the next day (TS-04: 09:00 → 09:00)', () => {
+    const r = timeEntrySchema.safeParse({
+      ...base,
+      startTime: '2026-12-01T09:00:00Z',
+      endTime: '2026-12-02T09:00:00Z',
+    });
+    expect(r.success).toBe(false);
+    expect(r.error?.issues[0]?.message).toBe('End time must be after start time');
+  });
+
   it('rejects bad dates, long descriptions and out-of-range durations', () => {
     expect(timeEntrySchema.safeParse({ ...base, entryDate: '2026-02-30', durationSeconds: 60 }).success).toBe(false);
     expect(timeEntrySchema.safeParse({ ...base, description: 'x'.repeat(501), durationSeconds: 60 }).success).toBe(

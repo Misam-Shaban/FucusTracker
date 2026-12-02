@@ -1,4 +1,4 @@
-import { fromZonedTime } from 'date-fns-tz';
+import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 
 import type { TimesheetStatus } from '@/lib/db/schema/time';
 import {
@@ -112,6 +112,23 @@ export function validateEntryDate(
   }
   if (startTime && toDateKey(startTime, tz) !== entryDate) {
     return 'Start time must fall on the entry date';
+  }
+  return null;
+}
+
+/**
+ * A start/end range whose wall-clock times are equal in `tz` (e.g. 09:00 → 09:00
+ * next day) is a zero-length entry typed by mistake, not a 24h shift — reject it.
+ * Checked in the owner's timezone so DST days (23h/25h) are caught too.
+ */
+export function validateEntryRange(
+  startTime: Date | null,
+  endTime: Date | null,
+  tz: string,
+): string | null {
+  if (!startTime || !endTime) return null;
+  if (formatInTimeZone(startTime, tz, 'HH:mm') === formatInTimeZone(endTime, tz, 'HH:mm')) {
+    return 'End time must be after start time';
   }
   return null;
 }
@@ -243,8 +260,9 @@ const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 /**
  * Convert form values to the Server Action payload. Wall-clock times are read in
- * `tz` (the entry owner's timezone, not the browser's). An end time at or before
- * the start means the entry crosses midnight, so it ends the next day.
+ * `tz` (the entry owner's timezone, not the browser's). An end time before the
+ * start means the entry crosses midnight, so it ends the next day; an end time
+ * equal to the start is a zero-length entry and is rejected.
  */
 export function buildEntryPayload(
   v: EntryFormValues,
@@ -271,7 +289,10 @@ export function buildEntryPayload(
   }
   if (!HHMM.test(v.start)) return { ok: false, field: 'start', message: 'Enter a start time' };
   if (!HHMM.test(v.end)) return { ok: false, field: 'end', message: 'Enter an end time' };
-  const endDate = v.end <= v.start ? addDaysToDateKey(v.entryDate, 1) : v.entryDate;
+  if (v.end === v.start) {
+    return { ok: false, field: 'end', message: 'End time must be after start time' };
+  }
+  const endDate = v.end < v.start ? addDaysToDateKey(v.entryDate, 1) : v.entryDate;
   const start = fromZonedTime(`${v.entryDate}T${v.start}:00`, tz);
   const end = fromZonedTime(`${endDate}T${v.end}:00`, tz);
   return {
