@@ -74,6 +74,9 @@ describe('agent sync schema', () => {
     expect(agentSyncSchema.safeParse({ samples: [{ ...sample, idleSeconds: 61 }] }).success).toBe(false);
     const shot = { capturedAt: sample.sampleAt, base64: 'aGk=', width: 1, height: 1 };
     expect(agentSyncSchema.safeParse({ samples: [], screenshots: Array(21).fill(shot) }).success).toBe(false);
+    // An oversized screenshot must not fail the whole batch: size is checked per item at ingest.
+    const big = { ...shot, base64: 'A'.repeat(1_400_000) }; // ≈ 1MB decoded
+    expect(agentSyncSchema.safeParse({ samples: [sample], screenshots: [big] }).success).toBe(true);
   });
 });
 

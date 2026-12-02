@@ -29,8 +29,11 @@ export type AgentSampleInput = z.output<typeof agentSampleSchema>;
 
 export const agentScreenshotSchema = z.object({
   capturedAt: isoDateTime,
-  // ~500KB decoded ≈ 683KB base64; 700k leaves room for a data: prefix.
-  base64: z.string().min(1).max(700_000),
+  // The 500KB limit (MAX_SCREENSHOT_BYTES) is enforced per screenshot during
+  // ingest, so an oversized one is rejected on its own and the rest of the batch
+  // (samples, other screenshots) is still accepted (AG-07). Here we only bound it
+  // by the sync request-body limit (16MB).
+  base64: z.string().min(1).max(16 * 1024 * 1024),
   width: z.number().int().positive().max(20_000),
   height: z.number().int().positive().max(20_000),
 });

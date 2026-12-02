@@ -33,6 +33,16 @@ function isConflict(error: unknown): boolean {
   return error.status === 409 || clerkErrorCodes(error).some((c) => CONFLICT_CODES.has(c));
 }
 
+/** The inviter's Clerk org role can't invite (e.g. an app "manager" is a plain `org:member` in Clerk). */
+function isMissingInviterPermission(error: unknown): boolean {
+  return clerkErrorCodes(error).includes('missing_organization_permission');
+}
+
+/** Clerk plan limit: members + pending invitations have reached the org's maximum. */
+function isMembershipQuotaExceeded(error: unknown): boolean {
+  return clerkErrorCodes(error).includes('organization_membership_quota_exceeded');
+}
+
 /** Clerk rejects org roles that aren't defined on the instance (e.g. custom `org:manager`). */
 function isUnknownRole(error: unknown): boolean {
   if (!isClerkAPIResponseError(error)) return false;
@@ -69,15 +79,30 @@ export async function createOrgInvitation(args: {
   };
 
   try {
-    const inv = await client.organizations
-      .createOrganizationInvitation({ ...base, role: toClerkOrgRole(args.role) })
-      .catch(async (error: unknown) => {
-        if (args.role === 'admin' || !isUnknownRole(error)) throw error;
-        return client.organizations.createOrganizationInvitation({ ...base, role: 'org:member' });
-      });
+    const create = (params: typeof base) =>
+      client.organizations
+        .createOrganizationInvitation({ ...params, role: toClerkOrgRole(args.role) })
+        .catch(async (error: unknown) => {
+          if (args.role === 'admin' || !isUnknownRole(error)) throw error;
+          return client.organizations.createOrganizationInvitation({ ...params, role: 'org:member' });
+        });
+    // Managers are plain `org:member`s in Clerk, so Clerk refuses them as the
+    // inviter. The app has already authorized this invite (inviteUser: managers
+    // may only invite employees), so create it with the secret key alone.
+    const inv = await create(base).catch((error: unknown) => {
+      if (!isMissingInviterPermission(error)) throw error;
+      const { inviterUserId: _inviter, ...withoutInviter } = base;
+      return create(withoutInviter as typeof base);
+    });
     return { invitationId: inv.id };
   } catch (error) {
     if (isConflict(error)) throw new ConflictError('This email is already invited or a member');
+    if (isMembershipQuotaExceeded(error)) {
+      throw new ConflictError(
+        'Your organization has reached its member limit (pending invitations count too). ' +
+          'Remove a member or revoke an invitation, then try again.',
+      );
+    }
     throw error;
   }
 }
