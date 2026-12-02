@@ -304,7 +304,7 @@ export async function correctAttendance(
             type: 'attendance_corrected',
             title: 'Your attendance was corrected',
             body: `${data.date} · ${data.status.replace('_', ' ')}`,
-            link: `/attendance?month=${data.date.slice(0, 7)}`,
+            link: `/attendance?date=${data.date}`,
             metadata: { recordId: row.id, date: data.date },
           },
           tx,

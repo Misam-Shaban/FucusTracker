@@ -22,6 +22,7 @@ import {
   isUniqueViolation,
   NotFoundError,
 } from '@/lib/errors';
+import { createNotification } from '@/lib/notifications';
 import { getCurrentUser, requireRole } from '@/lib/permissions';
 import { countActiveAgentKeys, getCategoryInOrg, getOrgSettings } from '@/lib/queries/settings.queries';
 import {
@@ -141,6 +142,21 @@ export async function generateAgentKey(
         targetId: created.id,
         metadata: { keyPrefix: created.keyPrefix, deviceName: created.deviceName },
       });
+      await createNotification(
+        {
+          organizationId: actor.organizationId,
+          recipientId: actor.id,
+          actorId: actor.id,
+          type: 'agent_key_generated',
+          title: 'New desktop agent key generated',
+          body: created.deviceName
+            ? `Key ${created.keyPrefix}… for ${created.deviceName}`
+            : `Key ${created.keyPrefix}…`,
+          link: '/settings/desktop-agent',
+          metadata: { keyId: created.id, keyPrefix: created.keyPrefix },
+        },
+        tx,
+      );
       return created;
     });
 

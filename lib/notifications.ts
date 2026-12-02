@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { and, eq } from 'drizzle-orm';
+
 import { db, type DbExecutor } from '@/lib/db';
 import {
   notifications,
@@ -7,6 +9,8 @@ import {
   type Notification,
   type NotificationType,
 } from '@/lib/db/schema';
+import { NotFoundError } from '@/lib/errors';
+import type { Actor } from '@/lib/permissions';
 
 export type CreateNotificationInput = {
   organizationId: string;
@@ -41,4 +45,47 @@ export async function createNotifications(
     .insert(notifications)
     .values(unique.map((recipientId) => ({ ...base, recipientId })))
     .returning();
+}
+
+// ─── Mark read (shared by the REST routes and the Server Actions) ───────────
+// Every write is scoped to the caller as recipient — another user's
+// notification id behaves as "not found".
+
+/** Mark one of the caller's notifications read. Idempotent for already-read rows. */
+export async function markNotificationReadFor(actor: Actor, id: string): Promise<{ id: string }> {
+  const scope = and(
+    eq(notifications.id, id),
+    eq(notifications.organizationId, actor.organizationId),
+    eq(notifications.recipientId, actor.id),
+  );
+  const [row] = await db
+    .update(notifications)
+    .set({ isRead: true, readAt: new Date() })
+    .where(and(scope, eq(notifications.isRead, false)))
+    .returning({ id: notifications.id });
+  if (row) return row;
+  // Already read is fine (idempotent); a foreign or missing id is not.
+  const [existing] = await db
+    .select({ id: notifications.id })
+    .from(notifications)
+    .where(scope)
+    .limit(1);
+  if (!existing) throw new NotFoundError('Notification not found');
+  return existing;
+}
+
+/** Mark all of the caller's unread notifications read. */
+export async function markAllNotificationsReadFor(actor: Actor): Promise<{ updated: number }> {
+  const rows = await db
+    .update(notifications)
+    .set({ isRead: true, readAt: new Date() })
+    .where(
+      and(
+        eq(notifications.organizationId, actor.organizationId),
+        eq(notifications.recipientId, actor.id),
+        eq(notifications.isRead, false),
+      ),
+    )
+    .returning({ id: notifications.id });
+  return { updated: rows.length };
 }

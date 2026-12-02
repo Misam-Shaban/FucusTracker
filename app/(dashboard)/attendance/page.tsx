@@ -6,14 +6,22 @@ import { todayDateKey } from '@/lib/week';
 
 export const metadata = { title: 'Attendance' };
 
-/** Monthly calendar. `?month=YYYY-MM` (default: current month) and `?userId=` (Manager/Admin). */
+/**
+ * Monthly calendar. `?month=YYYY-MM` (default: current month), or `?date=YYYY-MM-DD`
+ * (opens that date's month — used by notification links), and `?userId=` (Manager/Admin).
+ */
 export default async function AttendancePage({
   searchParams,
 }: {
-  searchParams: { month?: string | string[]; userId?: string | string[] };
+  searchParams: { month?: string | string[]; date?: string | string[]; userId?: string | string[] };
 }) {
   const user = await getCurrentUser();
-  const requested = typeof searchParams.month === 'string' ? searchParams.month : undefined;
+  const requested =
+    typeof searchParams.month === 'string'
+      ? searchParams.month
+      : typeof searchParams.date === 'string'
+        ? searchParams.date.slice(0, 7)
+        : undefined;
   const month =
     requested && isMonthKey(requested) ? requested : todayDateKey(user.timezone).slice(0, 7);
   const userId =

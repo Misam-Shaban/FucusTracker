@@ -7,6 +7,7 @@ import { runAction } from '@/lib/actions/result';
 import { db, type DbExecutor } from '@/lib/db';
 import { projectMembers, projects, users, type Project, type User } from '@/lib/db/schema';
 import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError } from '@/lib/errors';
+import { createNotifications } from '@/lib/notifications';
 import { canEditProject, getCurrentUser, requireRole } from '@/lib/permissions';
 import { getProjectInOrg } from '@/lib/queries/projects.queries';
 import {
@@ -73,6 +74,28 @@ async function assertActiveUsers(ex: DbExecutor, organizationId: string, ids: st
   }
 }
 
+/** `project_member_added` → each newly added user (never the actor themselves). */
+async function notifyMembersAdded(
+  ex: DbExecutor,
+  actor: User,
+  project: Pick<Project, 'id' | 'name'>,
+  userIds: readonly string[],
+): Promise<void> {
+  await createNotifications(
+    {
+      organizationId: actor.organizationId,
+      actorId: actor.id,
+      type: 'project_member_added',
+      title: `You were added to ${project.name}`,
+      body: `Added by ${actor.fullName ?? actor.email}`,
+      link: `/track/projects/${project.id}`,
+      metadata: { projectId: project.id },
+    },
+    userIds,
+    ex,
+  );
+}
+
 export async function createProject(input: ProjectInput): Promise<ActionResult<{ id: string }>> {
   return runAction(async () => {
     const actor = await getCurrentUser();
@@ -106,6 +129,7 @@ export async function createProject(input: ProjectInput): Promise<ActionResult<{
             roleInProject: 'member' as const,
           })),
         ]);
+        await notifyMembersAdded(tx, actor, { id: project.id, name: data.name }, others);
         return project.id;
       });
       revalidateProjectPages(id);
@@ -171,18 +195,29 @@ export async function addMember(
     const data = addMemberSchema.parse(input);
     await assertActiveUsers(db, actor.organizationId, [data.userId]);
 
-    await db
-      .insert(projectMembers)
-      .values({
-        organizationId: actor.organizationId,
-        projectId: project.id,
-        userId: data.userId,
-        roleInProject: data.roleInProject,
-      })
-      .onConflictDoUpdate({
-        target: [projectMembers.projectId, projectMembers.userId],
-        set: { roleInProject: data.roleInProject },
-      });
+    await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select({ userId: projectMembers.userId })
+        .from(projectMembers)
+        .where(
+          and(eq(projectMembers.projectId, project.id), eq(projectMembers.userId, data.userId)),
+        )
+        .limit(1);
+      await tx
+        .insert(projectMembers)
+        .values({
+          organizationId: actor.organizationId,
+          projectId: project.id,
+          userId: data.userId,
+          roleInProject: data.roleInProject,
+        })
+        .onConflictDoUpdate({
+          target: [projectMembers.projectId, projectMembers.userId],
+          set: { roleInProject: data.roleInProject },
+        });
+      // Only a genuinely new member is notified — a role change is not "added".
+      if (!existing) await notifyMembersAdded(tx, actor, project, [data.userId]);
+    });
     revalidateProjectPages(project.id);
     return { projectId: project.id, userId: data.userId };
   });

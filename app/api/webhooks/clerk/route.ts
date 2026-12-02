@@ -1,5 +1,5 @@
 import { clerkClient, type WebhookEvent } from '@clerk/nextjs/server';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, or } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import { Webhook } from 'svix';
 
@@ -78,14 +78,22 @@ async function handleEvent(event: WebhookEvent): Promise<void> {
         });
         if (!result.joined) return;
 
-        const admins = await tx
+        // Recipients: every admin + the new member's manager (if assigned).
+        const [joined] = await tx
+          .select({ managerId: users.managerId })
+          .from(users)
+          .where(eq(users.id, user.id))
+          .limit(1);
+        const recipients = await tx
           .select({ id: users.id })
           .from(users)
           .where(
             and(
               eq(users.organizationId, org.id),
-              eq(users.role, 'admin'),
               eq(users.isActive, true),
+              joined?.managerId
+                ? or(eq(users.role, 'admin'), eq(users.id, joined.managerId))
+                : eq(users.role, 'admin'),
             ),
           );
         const name = user.fullName ?? user.email;
@@ -99,7 +107,7 @@ async function handleEvent(event: WebhookEvent): Promise<void> {
             link: `/team/users/${user.id}`,
             metadata: { userId: user.id, role: result.role },
           },
-          admins.map((a) => a.id),
+          recipients.map((r) => r.id),
           tx,
         );
       });

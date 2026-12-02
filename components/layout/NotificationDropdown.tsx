@@ -18,7 +18,7 @@ import { useMarkAllNotificationsRead, useNotifications } from '@/hooks/use-notif
 
 const DROPDOWN_LIMIT = 10;
 
-/** Top 10 recent notifications + "Mark all read". Fetched only while open. */
+/** Last 10 notifications + "Mark all as read" + "View all". Fetched only while open. */
 export function NotificationDropdown({
   open,
   unread,
@@ -53,7 +53,7 @@ export function NotificationDropdown({
           onClick={onMarkAll}
         >
           <CheckCheck className="size-3.5" />
-          Mark all read
+          Mark all as read
         </Button>
       </div>
       <DropdownMenuSeparator className="m-0" />
@@ -79,7 +79,7 @@ export function NotificationDropdown({
             </Button>
           </div>
         ) : items.length === 0 ? (
-          <p className="p-6 text-center text-sm text-muted-foreground">All caught up</p>
+          <p className="p-6 text-center text-sm text-muted-foreground">No notifications yet</p>
         ) : (
           items.map((n) => (
             <DropdownMenuItem
@@ -98,7 +98,7 @@ export function NotificationDropdown({
 
       <DropdownMenuSeparator className="m-0" />
       <DropdownMenuItem asChild className="justify-center rounded-none py-2 text-sm">
-        <Link href="/notifications">View all notifications</Link>
+        <Link href="/notifications">View all</Link>
       </DropdownMenuItem>
     </DropdownMenuContent>
   );
