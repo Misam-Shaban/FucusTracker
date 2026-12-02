@@ -273,3 +273,103 @@ export async function insertHoliday(orgId: string, date: string, name: string): 
 export async function deleteE2EHolidays(orgId: string): Promise<void> {
   await sql()`delete from holidays where organization_id = ${orgId} and name like 'E2E %'`;
 }
+
+// ─── Projects ───────────────────────────────────────────────────────────────
+
+/** Projects created by the projects spec are all named `E2E PR …`. */
+export const E2E_PROJECT_PREFIX = 'E2E PR ';
+
+export async function deleteE2ETestProjects(orgId: string): Promise<void> {
+  const db = sql();
+  const like = `${E2E_PROJECT_PREFIX}%`;
+  await db`delete from project_members where project_id in
+             (select id from projects where organization_id = ${orgId} and name like ${like})`;
+  await db`delete from projects where organization_id = ${orgId} and name like ${like}`;
+}
+
+export async function insertProject(orgId: string, createdBy: string, name: string, code: string) {
+  const [row] = await sql()<{ id: string }[]>`
+    insert into projects (organization_id, name, code, color, status, created_by)
+    values (${orgId}, ${name}, ${code}, '#0ea5e9', 'active', ${createdBy}) returning id`;
+  return row!.id;
+}
+
+export async function listProjectsByName(orgId: string, name: string) {
+  return sql()<{ id: string; code: string | null }[]>`
+    select id, code from projects where organization_id = ${orgId} and name = ${name}`;
+}
+
+export async function listProjectMembers(projectId: string) {
+  return sql()<{ user_id: string; role_in_project: string }[]>`
+    select user_id, role_in_project from project_members where project_id = ${projectId}`;
+}
+
+// ─── Org settings (shared org: snapshot before a test, restore after) ───────
+
+export type OrgSettingsSnapshot = Record<string, unknown>;
+
+const ORG_SETTING_COLUMNS = [
+  'office_start_time',
+  'office_end_time',
+  'grace_period_minutes',
+  'lunch_start_time',
+  'lunch_end_time',
+  'default_working_days',
+  'screenshot_enabled',
+  'screenshot_interval_minutes',
+  'screenshot_retention_days',
+  'sensitive_patterns',
+] as const;
+
+export async function snapshotOrgSettings(orgId: string): Promise<OrgSettingsSnapshot> {
+  const [row] = await sql()`select ${sql()(ORG_SETTING_COLUMNS as unknown as string[])}
+                            from organizations where id = ${orgId}`;
+  if (!row) throw new Error('Org not found');
+  return { ...row };
+}
+
+export async function restoreOrgSettings(orgId: string, snap: OrgSettingsSnapshot): Promise<void> {
+  await sql()`update organizations set ${sql()(snap, ...(ORG_SETTING_COLUMNS as unknown as string[]))}
+              where id = ${orgId}`;
+}
+
+// ─── Computer activities ────────────────────────────────────────────────────
+
+export async function deleteActivityData(userIds: string[]): Promise<void> {
+  const db = sql();
+  await db`delete from screenshots where user_id = any(${userIds})`;
+  await db`delete from activity_samples where user_id = any(${userIds})`;
+}
+
+export async function getCategoryByType(orgId: string, type: 'productive' | 'neutral' | 'unproductive') {
+  const [row] = await sql()<{ id: string; name: string }[]>`
+    select id, name from activity_categories
+    where organization_id = ${orgId} and productivity_type = ${type}
+    order by is_default desc, name limit 1`;
+  if (!row) throw new Error(`No ${type} category in the org`);
+  return row;
+}
+
+/** `minutes` consecutive 1-minute samples ending ~1h ago, all on the same app/domain. */
+export async function insertActivitySamples(s: {
+  orgId: string;
+  userId: string;
+  app: string;
+  domain?: string | null;
+  minutes: number;
+  categoryId?: string | null;
+  idle?: boolean;
+  /** Minutes before now at which the run of samples ends (keeps runs from colliding). */
+  endMinutesAgo: number;
+}): Promise<void> {
+  const db = sql();
+  const end = Math.floor(Date.now() / 60_000) - s.endMinutesAgo;
+  for (let i = 0; i < s.minutes; i++) {
+    const at = new Date((end - i) * 60_000);
+    await db`
+      insert into activity_samples
+        (organization_id, user_id, sample_at, active_app, active_domain, is_idle, idle_seconds, category_id)
+      values (${s.orgId}, ${s.userId}, ${at}, ${s.app}, ${s.domain ?? null}, ${s.idle ?? false},
+              ${s.idle ? 60 : 0}, ${s.categoryId ?? null})`;
+  }
+}
