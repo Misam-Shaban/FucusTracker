@@ -55,3 +55,9 @@ public/
 .git/
 .claude/skills/
 .claude/plugins/
+# Playwright (e2e/.auth holds signed-in sessions and the per-run test password)
+/e2e/.auth/
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
