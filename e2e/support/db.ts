@@ -373,3 +373,33 @@ export async function insertActivitySamples(s: {
               ${s.idle ? 60 : 0}, ${s.categoryId ?? null})`;
   }
 }
+
+// ─── Notifications ──────────────────────────────────────────────────────────
+
+export async function insertNotification(n: {
+  orgId: string;
+  recipientId: string;
+  type: string;
+  title: string;
+  link?: string | null;
+  isRead?: boolean;
+  createdAt?: Date;
+}): Promise<string> {
+  const [row] = await sql()<{ id: string }[]>`
+    insert into notifications (organization_id, recipient_id, type, title, link, is_read, created_at)
+    values (${n.orgId}, ${n.recipientId}, ${n.type}, ${n.title}, ${n.link ?? null}, ${n.isRead ?? false},
+            ${n.createdAt ?? new Date()})
+    returning id`;
+  return row!.id;
+}
+
+export async function countUnread(recipientId: string): Promise<number> {
+  const [row] = await sql()<{ n: number }[]>`
+    select count(*)::int as n from notifications where recipient_id = ${recipientId} and is_read = false`;
+  return row!.n;
+}
+
+export async function isNotificationRead(id: string): Promise<boolean> {
+  const [row] = await sql()<{ is_read: boolean }[]>`select is_read from notifications where id = ${id}`;
+  return row?.is_read ?? false;
+}
