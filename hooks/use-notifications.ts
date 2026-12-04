@@ -21,7 +21,8 @@ export function useNotificationCount() {
     queryFn: () => fetchData<NotificationCount>('/api/notifications/count'),
     refetchInterval: 30_000,
     refetchOnWindowFocus: true,
-    staleTime: 10_000,
+    // Fresh for a full poll interval so tab-switching doesn't fire extra requests.
+    staleTime: 30_000,
   });
 }
 

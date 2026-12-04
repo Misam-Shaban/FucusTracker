@@ -1,0 +1,1 @@
+CREATE INDEX "time_entries_project_idx" ON "time_entries" USING btree ("project_id");

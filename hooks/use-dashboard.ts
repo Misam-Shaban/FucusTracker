@@ -12,7 +12,9 @@ import type {
 
 /** Dashboard data (modules/dashboard.md §5): one call per role, polled every 60s. */
 
-const POLL = { refetchInterval: 60_000, refetchOnWindowFocus: true } as const;
+// staleTime = poll interval: remounting the page or refocusing the tab within a
+// minute reuses cached data instead of re-running the (multi-query) aggregate.
+const POLL = { refetchInterval: 60_000, refetchOnWindowFocus: true, staleTime: 60_000 } as const;
 
 export function useEmployeeDashboard(enabled = true) {
   return useQuery({

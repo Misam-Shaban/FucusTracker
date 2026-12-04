@@ -71,19 +71,35 @@ export async function listProjects(
   actor: Actor,
   filters: { status: 'active' | 'archived' | 'completed' | 'all' },
 ): Promise<ProjectListItem[]> {
-  const memberships = await getActorMemberships(actor);
   const conditions: SQL[] = [eq(projects.organizationId, actor.organizationId)];
   if (filters.status !== 'all') conditions.push(eq(projects.status, filters.status));
   if (actor.role === 'employee') {
-    if (memberships.size === 0) return [];
-    conditions.push(inArray(projects.id, [...memberships.keys()]));
+    // Membership filter as a subquery so this read doesn't wait on getActorMemberships.
+    conditions.push(
+      inArray(
+        projects.id,
+        db
+          .select({ id: projectMembers.projectId })
+          .from(projectMembers)
+          .where(
+            and(
+              eq(projectMembers.organizationId, actor.organizationId),
+              eq(projectMembers.userId, actor.id),
+            ),
+          ),
+      ),
+    );
   }
 
-  const rows = await db
-    .select(baseColumns)
-    .from(projects)
-    .where(and(...conditions))
-    .orderBy(asc(projects.status), asc(projects.name));
+  // Independent reads: one DB round trip instead of two.
+  const [memberships, rows] = await Promise.all([
+    getActorMemberships(actor),
+    db
+      .select(baseColumns)
+      .from(projects)
+      .where(and(...conditions))
+      .orderBy(asc(projects.status), asc(projects.name)),
+  ]);
   if (rows.length === 0) return [];
 
   const memberRows = await db

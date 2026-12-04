@@ -29,6 +29,13 @@
       "when": 1796156881037,
       "tag": "0003_settings_phase8",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796299380852,
+      "tag": "0004_time_entries_project_idx",
+      "breakpoints": true
     }
   ]
 }

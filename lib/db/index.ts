@@ -31,9 +31,18 @@ function createDb(): Database {
   const client =
     globalForDb.pgClient ??
     postgres(connectionString, {
-      // Supabase transaction pooler (port 6543) does not support prepared statements.
+      // Supabase transaction pooler (port 6543): prepared statements HANG under
+      // concurrency (measured), so keep them off. Cost: each parameterized query
+      // is 2 round trips (parse/describe + execute) instead of 1.
       prepare: false,
-      max: 5,
+      // Pool size is per server process; Supavisor multiplexes these onto its own
+      // small backend pool, so client-side connections are cheap. The dashboards
+      // fire ~10 independent queries in one Promise.all; with ~170ms RTT to the
+      // DB region, a pool of 1 serialises them (measured ≈2.8s for 7 queries)
+      // vs ≈0.4s at 10. Override with DB_POOL_MAX (e.g. 1–3 on serverless).
+      max: Number(process.env.DB_POOL_MAX) || 10,
+      // Fail fast on a stuck TCP/TLS handshake instead of the 30s default.
+      connect_timeout: 10,
     });
 
   if (process.env.NODE_ENV !== 'production') globalForDb.pgClient = client;

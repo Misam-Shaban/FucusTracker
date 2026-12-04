@@ -81,6 +81,8 @@ export const timeEntries = pgTable(
     index('time_entries_user_week_idx').on(t.userId, t.weekStartDate),
     index('time_entries_org_week_idx').on(t.organizationId, t.weekStartDate),
     index('time_entries_user_date_idx').on(t.userId, t.entryDate),
+    // Per-project totals (project list / detail `loggedSeconds`) — avoids a seq scan per project.
+    index('time_entries_project_idx').on(t.projectId),
     check('time_entries_source_check', sql`${t.source} IN (${inList(TIME_ENTRY_SOURCES)})`),
     check('time_entries_duration_check', sql`${t.durationSeconds} >= 0`),
     check('time_entries_description_length_check', sql`char_length(${t.description}) <= 500`),

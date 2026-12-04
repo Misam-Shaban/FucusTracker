@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, count, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, lte, sql, type SQL } from 'drizzle-orm';
 
 import {
   computeWorkedSeconds,
@@ -181,21 +181,21 @@ const memberColumns = {
 };
 
 /**
- * Each member's status for THEIR local today (modules/dashboard.md §5):
- * no record → absent (or off on a non-working day / holiday); clocked in
- * without clock-out → clocked_in; otherwise clocked_out.
+ * Every timezone's local "today" lies between UTC−12 and UTC+14, so this
+ * window covers all members' dates without first loading their timezones.
  */
-async function getTeamToday(
-  organizationId: string,
-  members: readonly Member[],
-  office: OfficeHours,
-  now: Date,
-): Promise<{ rows: TeamTodayRow[]; summary: AttendanceTodaySummary }> {
-  const empty = { present: 0, absent: 0, late: 0, off: 0, total: 0 };
-  if (members.length === 0) return { rows: [], summary: empty };
+function todayWindow(now: Date): [string, string] {
+  return [todayDateKey('Etc/GMT+12', now), todayDateKey('Pacific/Kiritimati', now)];
+}
 
-  const dateOf = new Map(members.map((m) => [m.id, todayDateKey(m.timezone, now)]));
-  const dates = [...new Set(dateOf.values())].sort();
+type TeamTodayData = Awaited<ReturnType<typeof fetchTeamTodayData>>;
+
+/**
+ * Org attendance records + holidays for the today-window. Independent of the
+ * member list, so it runs in the same parallel batch (saves a DB round trip).
+ */
+async function fetchTeamTodayData(organizationId: string, now: Date) {
+  const [from, to] = todayWindow(now);
   const [records, holidayList] = await Promise.all([
     db
       .select({
@@ -210,15 +210,30 @@ async function getTeamToday(
       .where(
         and(
           eq(attendanceRecords.organizationId, organizationId),
-          inArray(attendanceRecords.recordDate, dates),
-          inArray(
-            attendanceRecords.userId,
-            members.map((m) => m.id),
-          ),
+          gte(attendanceRecords.recordDate, from),
+          lte(attendanceRecords.recordDate, to),
         ),
       ),
-    listHolidaysInRange(organizationId, dates[0]!, dates.at(-1)!),
+    listHolidaysInRange(organizationId, from, to),
   ]);
+  return { records, holidayList };
+}
+
+/**
+ * Each member's status for THEIR local today (modules/dashboard.md §5):
+ * no record → absent (or off on a non-working day / holiday); clocked in
+ * without clock-out → clocked_in; otherwise clocked_out.
+ */
+function buildTeamToday(
+  members: readonly Member[],
+  { records, holidayList }: TeamTodayData,
+  office: OfficeHours,
+  now: Date,
+): { rows: TeamTodayRow[]; summary: AttendanceTodaySummary } {
+  const empty = { present: 0, absent: 0, late: 0, off: 0, total: 0 };
+  if (members.length === 0) return { rows: [], summary: empty };
+
+  const dateOf = new Map(members.map((m) => [m.id, todayDateKey(m.timezone, now)]));
   const recordOf = new Map(records.map((r) => [`${r.userId}|${r.recordDate}`, r]));
 
   const summary = { ...empty, total: members.length };
@@ -264,13 +279,11 @@ async function getTeamToday(
   return { rows, summary };
 }
 
-/** Non-idle seconds logged per user for `weekStart` (optionally limited to `userIds`). */
+/** Non-idle seconds logged per user in the org for `weekStart`. */
 async function getWeekSecondsByUser(
   organizationId: string,
   weekStart: string,
-  userIds?: readonly string[],
 ): Promise<Map<string, number>> {
-  if (userIds && userIds.length === 0) return new Map();
   const rows = await db
     .select({ userId: timeEntries.userId, seconds: sumInt(timeEntries.durationSeconds) })
     .from(timeEntries)
@@ -279,7 +292,6 @@ async function getWeekSecondsByUser(
         eq(timeEntries.organizationId, organizationId),
         eq(timeEntries.weekStartDate, weekStart),
         eq(timeEntries.isIdle, false),
-        userIds ? inArray(timeEntries.userId, [...userIds]) : undefined,
       ),
     )
     .groupBy(timeEntries.userId);
@@ -314,58 +326,73 @@ export async function getManagerDashboard(
   now = new Date(),
 ): Promise<ManagerDashboardData> {
   const weekStart = getWeekStartDateKey(now, actor.timezone);
-  const [members, settings, pendingApprovals, notificationsPreview, myStatus] = await Promise.all([
-    db
-      .select(memberColumns)
-      .from(users)
-      .where(
-        and(
-          eq(users.organizationId, actor.organizationId),
-          eq(users.isActive, true),
-          actor.role === 'admin' ? undefined : eq(users.managerId, actor.id),
-        ),
-      )
-      .orderBy(users.fullName, users.email),
+  const memberScope = and(
+    eq(users.organizationId, actor.organizationId),
+    eq(users.isActive, true),
+    actor.role === 'admin' ? undefined : eq(users.managerId, actor.id),
+  );
+  // Member ids as a subquery so per-member aggregates don't wait for the member list.
+  const memberIds = db.select({ id: users.id }).from(users).where(memberScope);
+
+  // Everything is independent → a single parallel batch (one DB round trip).
+  const [
+    members,
+    settings,
+    pendingApprovals,
+    notificationsPreview,
+    myStatus,
+    todayData,
+    weekRows,
+    projectRows,
+  ] = await Promise.all([
+    db.select(memberColumns).from(users).where(memberScope).orderBy(users.fullName, users.email),
     getOrgAttendanceSettings(actor.organizationId),
     getPendingApprovals(actor),
     getNotificationsPreview(actor, 3),
     getMyClockStatus(actor, now),
+    fetchTeamTodayData(actor.organizationId, now),
+    db
+      .select({ userId: timeEntries.userId, seconds: sumInt(timeEntries.durationSeconds) })
+      .from(timeEntries)
+      .where(
+        and(
+          eq(timeEntries.organizationId, actor.organizationId),
+          eq(timeEntries.weekStartDate, weekStart),
+          eq(timeEntries.isIdle, false),
+          inArray(timeEntries.userId, memberIds),
+        ),
+      )
+      .groupBy(timeEntries.userId),
+    db
+      .select({
+        id: projects.id,
+        name: projects.name,
+        color: projects.color,
+        seconds: sumInt(timeEntries.durationSeconds),
+      })
+      .from(timeEntries)
+      .innerJoin(
+        projects,
+        and(
+          eq(projects.id, timeEntries.projectId),
+          eq(projects.organizationId, timeEntries.organizationId),
+        ),
+      )
+      .where(
+        and(
+          eq(timeEntries.organizationId, actor.organizationId),
+          eq(timeEntries.weekStartDate, weekStart),
+          eq(timeEntries.isIdle, false),
+          eq(projects.status, 'active'),
+          inArray(timeEntries.userId, memberIds),
+        ),
+      )
+      .groupBy(projects.id, projects.name, projects.color)
+      .orderBy(desc(sql`sum(${timeEntries.durationSeconds})`))
+      .limit(6),
   ]);
-  const ids = members.map((m) => m.id);
-
-  const [today, weekByUser, projectRows] = await Promise.all([
-    getTeamToday(actor.organizationId, members, settings, now),
-    getWeekSecondsByUser(actor.organizationId, weekStart, ids),
-    ids.length === 0
-      ? Promise.resolve([])
-      : db
-          .select({
-            id: projects.id,
-            name: projects.name,
-            color: projects.color,
-            seconds: sumInt(timeEntries.durationSeconds),
-          })
-          .from(timeEntries)
-          .innerJoin(
-            projects,
-            and(
-              eq(projects.id, timeEntries.projectId),
-              eq(projects.organizationId, timeEntries.organizationId),
-            ),
-          )
-          .where(
-            and(
-              eq(timeEntries.organizationId, actor.organizationId),
-              eq(timeEntries.weekStartDate, weekStart),
-              eq(timeEntries.isIdle, false),
-              eq(projects.status, 'active'),
-              inArray(timeEntries.userId, ids),
-            ),
-          )
-          .groupBy(projects.id, projects.name, projects.color)
-          .orderBy(desc(sql`sum(${timeEntries.durationSeconds})`))
-          .limit(6),
-  ]);
+  const today = buildTeamToday(members, todayData, settings, now);
+  const weekByUser = new Map(weekRows.map((r) => [r.userId, r.seconds]));
 
   return {
     user: dashboardUser(actor),
@@ -404,16 +431,11 @@ const str = (m: JsonObject | null, key: string): string | null => {
   return typeof v === 'string' ? v : null;
 };
 
-/**
- * Last 10 org events (modules/dashboard.md §5): notifications of the feed types
- * + role-change / unlock audit rows, merged by time. A submission notifies every
- * approver, so notification rows are de-duplicated per underlying event.
- */
-async function getActivityFeed(
-  organizationId: string,
-  byId: ReadonlyMap<string, OrgUser>,
-): Promise<ActivityFeedItem[]> {
-  const [notes, audits] = await Promise.all([
+type ActivityFeedRows = Awaited<ReturnType<typeof fetchActivityFeedRows>>;
+
+/** Raw feed rows — independent of the user list, so fetched in the first batch. */
+async function fetchActivityFeedRows(organizationId: string) {
+  return Promise.all([
     db
       .select({
         id: notifications.id,
@@ -446,7 +468,17 @@ async function getActivityFeed(
       .orderBy(desc(auditLogs.createdAt))
       .limit(FEED_SIZE),
   ]);
+}
 
+/**
+ * Last 10 org events (modules/dashboard.md §5): notifications of the feed types
+ * + role-change / unlock audit rows, merged by time. A submission notifies every
+ * approver, so notification rows are de-duplicated per underlying event.
+ */
+function buildActivityFeed(
+  [notes, audits]: ActivityFeedRows,
+  byId: ReadonlyMap<string, OrgUser>,
+): ActivityFeedItem[] {
   const name = (id: string | null | undefined) => (id ? displayName(byId.get(id)) : null);
   const items: ActivityFeedItem[] = [];
   const seen = new Set<string>();
@@ -528,8 +560,18 @@ export async function getAdminDashboard(
   const weekStart = getWeekStartDateKey(now, actor.timezone);
   const org = actor.organizationId;
 
-  const [orgUsers, settings, weekByUser, [pendingRow], [projectsRow], notificationsPreview, myStatus] =
-    await Promise.all([
+  // Everything is independent → a single parallel batch (one DB round trip).
+  const [
+    orgUsers,
+    settings,
+    weekByUser,
+    [pendingRow],
+    [projectsRow],
+    notificationsPreview,
+    myStatus,
+    todayData,
+    feedRows,
+  ] = await Promise.all([
       db
         .select({ ...memberColumns, isActive: users.isActive, role: users.role })
         .from(users)
@@ -547,15 +589,15 @@ export async function getAdminDashboard(
         .where(and(eq(projects.organizationId, org), eq(projects.status, 'active'))),
       getNotificationsPreview(actor, 3),
       getMyClockStatus(actor, now),
+      fetchTeamTodayData(org, now),
+      fetchActivityFeedRows(org),
     ]);
 
   const byId = new Map(orgUsers.map((u) => [u.id, u]));
   const active = orgUsers.filter((u) => u.isActive);
 
-  const [today, activityFeed] = await Promise.all([
-    getTeamToday(org, active, settings, now),
-    getActivityFeed(org, byId),
-  ]);
+  const today = buildTeamToday(active, todayData, settings, now);
+  const activityFeed = buildActivityFeed(feedRows, byId);
 
   // Hours this week grouped by each active user's manager.
   const byTeam = new Map<string, number>();
