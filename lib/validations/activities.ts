@@ -20,8 +20,20 @@ const isoDateTime = z.iso.datetime({ offset: true });
 export const agentSampleSchema = z.object({
   sampleAt: isoDateTime,
   activeApp: z.string().trim().min(1).max(200),
-  activeWindowTitle: z.string().max(500),
-  activeDomain: z.string().trim().toLowerCase().max(200).optional(),
+  // The desktop agent sends explicit nulls for values it doesn't have (e.g. no
+  // domain when a non-browser app is focused), so null is treated as "absent".
+  activeWindowTitle: z
+    .string()
+    .max(500)
+    .nullish()
+    .transform((v) => v ?? ''),
+  activeDomain: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(200)
+    .nullish()
+    .transform((v) => v ?? undefined),
   isIdle: z.boolean(),
   idleSeconds: z.number().int().min(0).max(60),
 });
@@ -41,7 +53,7 @@ export type AgentScreenshotInput = z.output<typeof agentScreenshotSchema>;
 
 export const agentSyncSchema = z.object({
   samples: z.array(agentSampleSchema).max(MAX_SAMPLES_PER_SYNC).default([]),
-  screenshots: z.array(agentScreenshotSchema).max(MAX_SCREENSHOTS_PER_SYNC).optional(),
+  screenshots: z.array(agentScreenshotSchema).max(MAX_SCREENSHOTS_PER_SYNC).nullish(),
 });
 export type AgentSyncInput = z.output<typeof agentSyncSchema>;
 

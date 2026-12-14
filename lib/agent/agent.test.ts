@@ -69,6 +69,15 @@ describe('agent sync schema', () => {
     const r = agentSyncSchema.parse({ samples: [sample] });
     expect(r.samples[0]?.activeDomain).toBe('github.com');
   });
+  it('accepts nulls the desktop agent sends for absent values', () => {
+    const r = agentSyncSchema.parse({
+      samples: [{ ...sample, activeDomain: null, activeWindowTitle: null }],
+      screenshots: null,
+    });
+    expect(r.samples[0]?.activeDomain).toBeUndefined();
+    expect(r.samples[0]?.activeWindowTitle).toBe('');
+    expect(agentSyncSchema.safeParse({ samples: [{ ...sample, activeApp: null }] }).success).toBe(false);
+  });
   it('caps batch sizes and idle seconds', () => {
     expect(agentSyncSchema.safeParse({ samples: Array(101).fill(sample) }).success).toBe(false);
     expect(agentSyncSchema.safeParse({ samples: [{ ...sample, idleSeconds: 61 }] }).success).toBe(false);
