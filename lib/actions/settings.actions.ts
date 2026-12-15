@@ -4,6 +4,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 
 import { runAction } from '@/lib/actions/result';
+import { insertAgentKey } from '@/lib/agent/insert-key';
 import { generateAgentKey as mintAgentKey } from '@/lib/agent/keys';
 import { db } from '@/lib/db';
 import {
@@ -12,7 +13,6 @@ import {
   auditLogs,
   categoryRules,
   organizations,
-  users,
   type JsonObject,
 } from '@/lib/db/schema';
 import {
@@ -22,11 +22,9 @@ import {
   isUniqueViolation,
   NotFoundError,
 } from '@/lib/errors';
-import { createNotification } from '@/lib/notifications';
 import { getCurrentUser, requireRole } from '@/lib/permissions';
-import { countActiveAgentKeys, getCategoryInOrg, getOrgSettings } from '@/lib/queries/settings.queries';
+import { getCategoryInOrg, getOrgSettings } from '@/lib/queries/settings.queries';
 import {
-  MAX_ACTIVE_AGENT_KEYS,
   categoryRuleSchema,
   categorySchema,
   generateAgentKeySchema,
@@ -116,49 +114,7 @@ export async function generateAgentKey(
     const actor = await getCurrentUser();
     const { deviceName } = generateAgentKeySchema.parse(input);
     const minted = mintAgentKey();
-
-    const row = await db.transaction(async (tx) => {
-      // Serialize concurrent generations for this user so the cap can't be raced past.
-      await tx.select({ id: users.id }).from(users).where(eq(users.id, actor.id)).for('update');
-      if ((await countActiveAgentKeys(actor.organizationId, actor.id, tx)) >= MAX_ACTIVE_AGENT_KEYS) {
-        throw new BadRequestError(`Max ${MAX_ACTIVE_AGENT_KEYS} keys. Revoke one before generating another.`);
-      }
-      const [created] = await tx
-        .insert(agentApiKeys)
-        .values({
-          organizationId: actor.organizationId,
-          userId: actor.id,
-          keyHash: minted.keyHash,
-          keyPrefix: minted.keyPrefix,
-          deviceName: deviceName ?? null,
-        })
-        .returning();
-      if (!created) throw new Error('Key insert returned no row');
-      await tx.insert(auditLogs).values({
-        organizationId: actor.organizationId,
-        actorId: actor.id,
-        action: 'agent_key.create',
-        targetType: 'agent_api_key',
-        targetId: created.id,
-        metadata: { keyPrefix: created.keyPrefix, deviceName: created.deviceName },
-      });
-      await createNotification(
-        {
-          organizationId: actor.organizationId,
-          recipientId: actor.id,
-          actorId: actor.id,
-          type: 'agent_key_generated',
-          title: 'New desktop agent key generated',
-          body: created.deviceName
-            ? `Key ${created.keyPrefix}… for ${created.deviceName}`
-            : `Key ${created.keyPrefix}…`,
-          link: '/settings/desktop-agent',
-          metadata: { keyId: created.id, keyPrefix: created.keyPrefix },
-        },
-        tx,
-      );
-      return created;
-    });
+    const row = await insertAgentKey(actor, minted, deviceName ?? null);
 
     revalidatePath('/settings/desktop-agent');
     return {

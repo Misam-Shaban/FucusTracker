@@ -190,3 +190,21 @@ export async function removeAvatars(paths: string[]): Promise<void> {
     cache: 'no-store',
   }).catch(() => undefined);
 }
+
+// ─── Desktop Agent releases (private bucket `agent-releases`) ───────────────
+
+export const AGENT_RELEASES_BUCKET = 'agent-releases';
+
+/** Download an object from `agent-releases`; null if the object or bucket doesn't exist. */
+export async function downloadAgentRelease(path: string): Promise<Buffer | null> {
+  const { baseUrl, key } = storageEnv();
+  const res = await fetch(`${baseUrl}/object/${AGENT_RELEASES_BUCKET}/${encodePath(path)}`, {
+    headers: headers(key),
+    cache: 'no-store',
+  });
+  if (res.ok) return Buffer.from(await res.arrayBuffer());
+  // Storage reports a missing object as HTTP 400 with `statusCode: "404"` in the body.
+  const body = (await res.clone().json().catch(() => null)) as { statusCode?: string | number } | null;
+  if (res.status === 404 || String(body?.statusCode) === '404') return null;
+  throw await failure(res, 'Agent release download');
+}

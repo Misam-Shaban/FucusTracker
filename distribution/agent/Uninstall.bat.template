@@ -1,0 +1,70 @@
+@echo off
+rem ===========================================================================
+rem  FocusTracker Agent - Uninstall.bat  (version __VERSION__)
+rem
+rem  Stops the agent and removes everything Install.bat created:
+rem    %LOCALAPPDATA%\FocusTracker   (program, queue.json, agent.log)
+rem    %APPDATA%\FocusTracker        (config.json)
+rem    the Start Menu shortcut and the auto-start registry entry
+rem ===========================================================================
+setlocal
+title FocusTracker Agent Uninstall
+
+set "EXE_NAME=FocusTrackerAgent.exe"
+set "INSTALL_DIR=%LOCALAPPDATA%\FocusTracker"
+set "CONFIG_DIR=%APPDATA%\FocusTracker"
+set "SHORTCUT=%APPDATA%\Microsoft\Windows\Start Menu\Programs\FocusTracker Agent.lnk"
+set "RUN_KEY=HKCU\Software\Microsoft\Windows\CurrentVersion\Run"
+set "RUN_NAME=FocusTrackerAgent"
+
+rem If this file is inside the folder we are about to delete, run a copy from
+rem %TEMP% instead: cmd.exe fails if the running .bat file disappears.
+if /i "%~dp0"=="%INSTALL_DIR%\" (
+    copy /Y "%~f0" "%TEMP%\FocusTracker-Uninstall.bat" >nul
+    "%TEMP%\FocusTracker-Uninstall.bat"
+)
+
+echo.
+echo  FocusTracker Agent - Uninstaller
+echo  ================================
+echo.
+echo  This stops the agent and deletes its program files, settings and any
+echo  data that has not been uploaded yet.
+echo.
+set "CONFIRM=Y"
+set /p "CONFIRM=  Uninstall FocusTracker Agent? (Y/n) "
+if /i "%CONFIRM%"=="n" goto :cancelled
+if /i "%CONFIRM%"=="no" goto :cancelled
+
+echo.
+echo  Stopping the agent ...
+taskkill /IM "%EXE_NAME%" /F >nul 2>&1
+if not errorlevel 1 timeout /t 2 /nobreak >nul
+
+echo  Removing auto-start entry ...
+reg delete "%RUN_KEY%" /v "%RUN_NAME%" /f >nul 2>&1
+
+echo  Removing Start Menu shortcut ...
+if exist "%SHORTCUT%" del /F /Q "%SHORTCUT%"
+
+echo  Deleting %INSTALL_DIR% ...
+if exist "%INSTALL_DIR%" rmdir /S /Q "%INSTALL_DIR%"
+echo  Deleting %CONFIG_DIR% ...
+if exist "%CONFIG_DIR%" rmdir /S /Q "%CONFIG_DIR%"
+
+echo.
+if exist "%INSTALL_DIR%" (
+    echo  WARNING: some files in %INSTALL_DIR% could not be deleted.
+    echo  Restart Windows and delete that folder by hand.
+) else (
+    echo  FocusTracker Agent has been uninstalled.
+)
+echo.
+pause
+exit /b 0
+
+:cancelled
+echo  Cancelled. Nothing was changed.
+echo.
+pause
+exit /b 0

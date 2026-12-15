@@ -43,7 +43,26 @@ Sections:
   - "Generate New Key" button → shows plaintext once in modal (copy)
   - List of keys (prefix, device name, created, last used) + revoke button
   - Warning: "Never share your API key"
-- Download link placeholder (agent build not ready — show "Coming soon")
+- "Download Windows Agent" button → pre-configured `FocusTrackerAgent.zip`, with
+  version / size / date below it ("Not yet available" until a release is uploaded)
+
+**Agent download.** The ZIP contains `FocusTrackerAgent.exe`, `config.json`,
+`Install.bat`, `Uninstall.bat` and `README.txt`.
+- Only key hashes are stored, so an existing key can't be put in a new ZIP. Every
+  download creates a new key (device name "Agent download") and counts toward the
+  5-key limit. At the limit the route returns 409 and the user must revoke a key.
+- The text files are inlined in `lib/agent/templates.ts`. Keep them identical to
+  `distribution/agent/*.template` (a unit test checks this).
+
+**Publishing a release (manual, Supabase dashboard → Storage):**
+1. Create a **private** bucket named `agent-releases`. Its file size limit must
+   be larger than the exe.
+2. Upload the Windows build as `FocusTrackerAgent.exe` at the bucket root.
+3. Upload `metadata.json` next to it (`size` is in bytes):
+   `{ "version": "1.0.0", "size": 20000000, "uploadedAt": "2026-12-15T00:00:00Z" }`
+
+For a new version, replace both files. The server reads them with
+`SUPABASE_SERVICE_ROLE_KEY`, so the bucket needs no access policies.
 
 ## 4. Database
 Uses `organizations` (settings) + `agent_api_keys` + `activity_categories` + `category_rules` + `holidays`.
@@ -64,6 +83,8 @@ No new tables.
 | GET | `/api/agent/keys` | List own keys | All |
 | POST | `/api/agent/keys` | Generate key | All |
 | DELETE | `/api/agent/keys/:id` | Revoke | All |
+| GET | `/api/agent/download` | Agent ZIP with a new key (409 at the key limit) | All |
+| GET | `/api/agent/release-info` | `{ data: { version, size, uploadedAt } }`, or `{ data: null }` if unpublished | All |
 
 ### PATCH /api/settings/org — Body (Zod)
 ```ts
@@ -125,7 +146,7 @@ AgentKeyList — table with revoke buttons
 
 GenerateKeyDialog — shows plaintext once + copy button
 
-AgentInstallInstructions — placeholder
+AgentInstallInstructions — download button, release info, install steps
 
 7. Business Logic
 Settings Update

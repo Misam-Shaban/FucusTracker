@@ -49,3 +49,6 @@ export type AgentKeyItem = {
 
 /** Returned once by generateAgentKey — the plaintext is never retrievable again. */
 export type GeneratedAgentKey = AgentKeyItem & { key: string };
+
+/** `agent-releases/metadata.json` — the Desktop Agent build offered for download. */
+export type AgentReleaseInfo = { version: string; size: number; uploadedAt: string };

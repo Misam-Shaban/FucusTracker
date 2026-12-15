@@ -298,6 +298,7 @@ SUPABASE_SERVICE_ROLE_KEY=     # server-only, for Storage
 
 # Desktop Agent API
 AGENT_API_KEY_SECRET=          # used to hash agent keys
+NEXT_PUBLIC_SITE_URL=          # api_url in the agent ZIP (default: request origin)
 
 # Optional
 RESEND_API_KEY=                # v2 (email)

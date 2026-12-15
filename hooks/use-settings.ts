@@ -6,7 +6,7 @@ import { ActionError } from '@/hooks/use-timesheet';
 import { fetchData } from '@/lib/fetcher';
 import { qk } from '@/lib/query-keys';
 import type { ActionResult } from '@/types';
-import type { AgentKeyItem, CategoryItem, OrgSettings } from '@/types/settings';
+import type { AgentKeyItem, AgentReleaseInfo, CategoryItem, OrgSettings } from '@/types/settings';
 
 /** Settings server state (modules/settings.md). */
 
@@ -29,6 +29,14 @@ export function useAgentKeys() {
   return useQuery({
     queryKey: qk.settings.agentKeys(),
     queryFn: () => fetchData<AgentKeyItem[]>('/api/agent/keys'),
+  });
+}
+
+/** The Desktop Agent build available for download; null if none is published yet. */
+export function useAgentRelease() {
+  return useQuery({
+    queryKey: qk.settings.agentRelease(),
+    queryFn: () => fetchData<AgentReleaseInfo | null>('/api/agent/release-info'),
   });
 }
 
