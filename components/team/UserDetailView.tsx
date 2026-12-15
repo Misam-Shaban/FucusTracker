@@ -110,8 +110,6 @@ export function UserDetailView({ userId, actorId }: { userId: string; actorId: s
               </dd>
               <dt className="text-muted-foreground">Employee ID</dt>
               <dd>{user.employeeId ?? '—'}</dd>
-              <dt className="text-muted-foreground">Timezone</dt>
-              <dd>{user.timezone}</dd>
               <dt className="text-muted-foreground">Capacity</dt>
               <dd>{user.weeklyCapacityHours} h / week</dd>
               <dt className="text-muted-foreground">Working days</dt>

@@ -94,7 +94,7 @@ export function AwayEntryDialog({
         <DialogHeader>
           <DialogTitle>Add away time</DialogTitle>
           <DialogDescription>
-            {userName ? `For ${userName}. ` : null}Times are in {tz}.
+            {userName ? `For ${userName}. ` : null}Times are in {userName ? 'their' : 'your'} local time.
           </DialogDescription>
         </DialogHeader>
         <form

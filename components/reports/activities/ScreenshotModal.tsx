@@ -8,6 +8,7 @@ import { formatDateKey } from '@/components/reports/time/report-format';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { fetchScreenshotUrl } from '@/hooks/use-activity-reports';
+import { TIME_WITH_SECONDS_FORMAT } from '@/lib/time';
 import { formatInTZ } from '@/lib/week';
 import type { ScreenshotItem } from '@/types/activities';
 
@@ -90,7 +91,7 @@ function ModalBody({
       <DialogHeader>
         <DialogTitle>{item.userName}</DialogTitle>
         <DialogDescription className="tabular-nums">
-          {formatDateKey(item.dateKey, true)} · {formatInTZ(new Date(item.capturedAt), timeZone, 'HH:mm:ss')} ·{' '}
+          {formatDateKey(item.dateKey, true)} · {formatInTZ(new Date(item.capturedAt), timeZone, TIME_WITH_SECONDS_FORMAT)} ·{' '}
           {item.width}×{item.height} · {formatBytes(item.fileSizeBytes)}
         </DialogDescription>
       </DialogHeader>

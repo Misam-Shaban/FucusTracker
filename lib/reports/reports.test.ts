@@ -117,7 +117,7 @@ describe('CSV export', () => {
     );
     expect(csv.split('\r\n')).toEqual([
       'Date,User,Project,Description,Start,End,Duration (h),Billable,Idle,Source',
-      '2026-11-30,Ayesha Khan,Mobile App,API integration,09:15,11:45,2.5,Yes,No,timer',
+      '2026-11-30,Ayesha Khan,Mobile App,API integration,09:15 AM,11:45 AM,2.5,Yes,No,timer',
       '',
     ]);
   });

@@ -2,6 +2,7 @@ import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 
 import type { CalendarDayStatus } from '@/lib/attendance';
 import type { AttendanceStatus } from '@/lib/db/schema';
+import { TIME_FORMAT } from '@/lib/time';
 
 /** Display helpers shared by the attendance UI. */
 
@@ -43,9 +44,9 @@ export const STATUS_DOT_STYLES: Record<NonNullable<CalendarDayStatus>, string> =
   pending: 'border border-primary bg-background',
 };
 
-/** "09:05" in `tz`, or an em dash. */
+/** "09:05 AM" in `tz`, or an em dash. */
 export function formatTimeInTz(iso: string | null, tz: string): string {
-  return iso ? formatInTimeZone(new Date(iso), tz, 'HH:mm') : '—';
+  return iso ? formatInTimeZone(new Date(iso), tz, TIME_FORMAT) : '—';
 }
 
 /** ISO instant → `<input type="datetime-local">` value in `tz`. */

@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { TIME_FORMAT } from '@/lib/time';
 import { cn } from '@/lib/utils';
 import type { DashboardUser, MyClockStatus } from '@/types/dashboard';
 
@@ -34,7 +35,7 @@ export function GreetingCard({
   const label = status.clockedOut
     ? 'Clocked out'
     : status.clockedIn
-      ? `Clocked in since ${formatInTimeZone(new Date(status.clockInAt!), user.timezone, 'HH:mm')}`
+      ? `Clocked in since ${formatInTimeZone(new Date(status.clockInAt!), user.timezone, TIME_FORMAT)}`
       : 'Not clocked in';
 
   return (

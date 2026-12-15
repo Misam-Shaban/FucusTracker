@@ -154,7 +154,7 @@ test.describe('employee: manual entries', () => {
     await fillRange(dialog, '10:00', '12:00');
     await dialog.getByRole('button', { name: 'Save' }).click();
 
-    await expect(toast(page, /Overlaps an existing entry on .* \(09:00–11:00\)/)).toBeVisible();
+    await expect(toast(page, /Overlaps an existing entry on .* \(09:00 AM–11:00 AM\)/)).toBeVisible();
     await expect(dialog).toBeVisible();
     expect(await listEntries(e2e.users.employee.id)).toHaveLength(1);
   });

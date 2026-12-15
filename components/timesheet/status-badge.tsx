@@ -2,6 +2,7 @@ import { formatInTimeZone } from 'date-fns-tz';
 
 import { Badge } from '@/components/ui/badge';
 import type { TimesheetStatus } from '@/lib/db/schema';
+import { TIME_FORMAT } from '@/lib/time';
 import { cn } from '@/lib/utils';
 
 const STYLES: Record<TimesheetStatus, string> = {
@@ -26,13 +27,13 @@ export function StatusBadge({ status }: { status: TimesheetStatus }) {
   );
 }
 
-/** "09:00–17:30" in `tz`, or null for duration-only entries. */
+/** "09:00 AM–05:30 PM" in `tz`, or null for duration-only entries. */
 export function formatTimeRange(
   startTime: string | null,
   endTime: string | null,
   tz: string,
 ): string | null {
   if (!startTime) return null;
-  const fmt = (iso: string) => formatInTimeZone(new Date(iso), tz, 'HH:mm');
+  const fmt = (iso: string) => formatInTimeZone(new Date(iso), tz, TIME_FORMAT);
   return `${fmt(startTime)}–${endTime ? fmt(endTime) : 'running'}`;
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { DATE_TIME_FULL_FORMAT, TIME_FORMAT } from './time';
 import {
   addDaysToDateKey,
   dateKeyToUTC,
@@ -128,10 +129,10 @@ describe('date key helpers', () => {
   });
 
   it('formatIsoInTZ shows the zone wall clock, not the runtime (UTC) one', () => {
-    expect(formatIsoInTZ('2026-12-01T04:00:00.000Z', 'Asia/Karachi', 'PPpp')).toBe('Dec 1, 2026, 9:00:00 AM');
+    expect(formatIsoInTZ('2026-12-01T04:00:00.000Z', 'Asia/Karachi', DATE_TIME_FULL_FORMAT)).toBe('Dec 1, 2026, 09:00:00 AM');
     // 20:30 UTC is already the next calendar day in Karachi.
-    expect(formatIsoInTZ('2026-12-01T20:30:00.000Z', 'Asia/Karachi', 'MMM d, HH:mm')).toBe('Dec 2, 01:30');
-    expect(formatIsoInTZ('2026-12-01T20:30:00.000Z', 'America/New_York', 'MMM d, HH:mm')).toBe('Dec 1, 15:30');
+    expect(formatIsoInTZ('2026-12-01T20:30:00.000Z', 'Asia/Karachi', `MMM d, ${TIME_FORMAT}`)).toBe('Dec 2, 01:30 AM');
+    expect(formatIsoInTZ('2026-12-01T20:30:00.000Z', 'America/New_York', `MMM d, ${TIME_FORMAT}`)).toBe('Dec 1, 03:30 PM');
   });
 
   it('isValidTimeZone', () => {

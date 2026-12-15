@@ -57,7 +57,7 @@ function zoneWhereNowIs(minutes: number, now = new Date()): string {
 }
 
 const localDate = (tz: string, at = new Date()) => formatInTimeZone(at, tz, 'yyyy-MM-dd');
-const localTime = (tz: string, at: Date) => formatInTimeZone(at, tz, 'HH:mm');
+const localTime = (tz: string, at: Date) => formatInTimeZone(at, tz, 'hh:mm a');
 const weekdayOf = (date: string) => parseISO(`${date}T12:00:00Z`).getUTCDay();
 
 /** Employee in a zone where it is `minutes` local time now, every day a working day. */
@@ -93,7 +93,7 @@ test.describe('employee: time clock', () => {
   }) => {
     const tz = await employeeAt(e2e, hours.officeStart - 180);
     await openClock(page);
-    await expect(page.getByText(tz, { exact: true })).toBeVisible();
+    await expect(page.getByText(tz)).toHaveCount(0); // the zone is applied but never printed
     await clockIn(page).click();
 
     await expect(toast(page, 'Clocked in. Have a good day!')).toBeVisible();
@@ -305,7 +305,7 @@ test.describe('employee: calendar', () => {
     await expect(dayCell(page, d.absent, 'Absent')).toHaveClass(/bg-red-50/);
     await expect(dayCell(page, d.weekend, 'Weekend')).toHaveClass(/bg-muted\/60/);
     await expect(dayCell(page, d.holiday, 'Holiday · E2E Holiday')).toHaveClass(/bg-sky-50/);
-    await expect(dayCell(page, d.present, 'Present')).toContainText('09:00–18:00');
+    await expect(dayCell(page, d.present, 'Present')).toContainText('09:00 AM–06:00 PM');
   });
 
   test('AT-09: clicking a day opens a drawer with clock times, worked hours and away time', async ({
@@ -318,12 +318,12 @@ test.describe('employee: calendar', () => {
 
     const drawer = page.getByRole('dialog', { name: format(parseISO(d.present), 'EEEE, MMMM d, yyyy') });
     await expect(drawer).toBeVisible();
-    await expect(drawer).toContainText('09:00');
-    await expect(drawer).toContainText('18:00');
+    await expect(drawer).toContainText('09:00 AM');
+    await expect(drawer).toContainText('06:00 PM');
     await expect(drawer.getByText('Worked (net of lunch)')).toBeVisible();
     await expect(drawer).toContainText('8h 0m');
     await expect(drawer.getByRole('heading', { name: 'Away time' })).toBeVisible();
-    await expect(drawer).toContainText('14:00');
+    await expect(drawer).toContainText('02:00 PM');
   });
 
   test('AT-16: POST /api/attendance/holidays as an employee is 403', async ({ page }) => {

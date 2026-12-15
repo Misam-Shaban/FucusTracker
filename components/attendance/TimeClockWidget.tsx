@@ -10,7 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { useAttendanceAction, useAttendanceToday } from '@/hooks/use-attendance';
 import { clockIn, clockOut } from '@/lib/actions/attendance.actions';
 import { computeWorkedSeconds } from '@/lib/attendance';
-import { formatClock, formatDuration } from '@/lib/time';
+import { formatClock, formatDuration, formatTimeOfDay, TIME_WITH_SECONDS_FORMAT } from '@/lib/time';
 import { cn } from '@/lib/utils';
 import type { TodayAttendance } from '@/types/attendance';
 
@@ -95,14 +95,13 @@ export function TimeClockWidget({ focus = false }: { focus?: boolean }) {
             </p>
             <p
               className={cn(
-                'font-mono font-semibold tabular-nums tracking-tight',
-                focus ? 'text-6xl sm:text-7xl' : 'text-5xl',
+                'whitespace-nowrap font-mono font-semibold tabular-nums tracking-tight',
+                focus ? 'text-4xl sm:text-7xl' : 'text-4xl sm:text-5xl',
               )}
               aria-live="off"
             >
-              {formatInTimeZone(now, today.timezone, 'HH:mm:ss')}
+              {formatInTimeZone(now, today.timezone, TIME_WITH_SECONDS_FORMAT)}
             </p>
-            <p className="text-xs text-muted-foreground">{today.timezone}</p>
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
@@ -149,9 +148,9 @@ export function TimeClockWidget({ focus = false }: { focus?: boolean }) {
           )}
 
           <p className="text-xs text-muted-foreground">
-            Office hours {today.office.officeStartTime}–{today.office.officeEndTime} · grace{' '}
-            {today.office.gracePeriodMinutes} min · lunch {today.office.lunchStartTime}–
-            {today.office.lunchEndTime}
+            Office hours {formatTimeOfDay(today.office.officeStartTime)}–
+            {formatTimeOfDay(today.office.officeEndTime)} · grace {today.office.gracePeriodMinutes} min ·
+            lunch {formatTimeOfDay(today.office.lunchStartTime)}–{formatTimeOfDay(today.office.lunchEndTime)}
           </p>
         </CardContent>
       </Card>

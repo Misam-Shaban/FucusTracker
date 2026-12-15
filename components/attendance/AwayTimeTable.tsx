@@ -163,7 +163,7 @@ export function AwayTimeTable({
           Manual <span className="font-medium text-foreground">{formatDuration(data.totals.manualSeconds)}</span> ·
           Auto idle <span className="font-medium text-foreground">{formatDuration(data.totals.idleSeconds)}</span> ·
           Showing <span className="font-medium text-foreground">{formatDuration(shownTotal)}</span> ({items.length}{' '}
-          {items.length === 1 ? 'entry' : 'entries'}) · times in {tz}
+          {items.length === 1 ? 'entry' : 'entries'})
         </p>
       ) : null}
 

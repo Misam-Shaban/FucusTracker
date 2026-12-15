@@ -1,8 +1,23 @@
 /**
- * Duration formatting / parsing helpers. All durations are integer seconds.
+ * Duration formatting / parsing helpers (all durations are integer seconds) and
+ * the 12-hour display patterns for times of day.
  */
 
+/**
+ * date-fns patterns for every time of day shown to users. Display only:
+ * `<input type="time">` values, DB columns and API payloads stay 24-hour / ISO.
+ */
+export const TIME_FORMAT = 'hh:mm a'; // "03:49 PM"
+export const TIME_WITH_SECONDS_FORMAT = 'hh:mm:ss a'; // "03:49:32 PM"
+export const DATE_TIME_FULL_FORMAT = `MMM d, yyyy, ${TIME_WITH_SECONDS_FORMAT}`; // "Dec 1, 2026, 03:49:32 PM"
+
 const pad = (n: number): string => String(n).padStart(2, '0');
+
+/** Wall-clock "18:00" / "18:00:00" (org office hours) → "06:00 PM". */
+export function formatTimeOfDay(time: string): string {
+  const [h = 0, m = 0] = time.split(':').map(Number);
+  return `${pad(h % 12 || 12)}:${pad(m)} ${h < 12 ? 'AM' : 'PM'}`;
+}
 
 /** 27000 → "7h 30m", 45 → "0m", 3600 → "1h 0m". */
 export function formatDuration(totalSeconds: number): string {

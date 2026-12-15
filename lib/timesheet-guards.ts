@@ -9,6 +9,7 @@ import { canEditEntriesOf } from '@/lib/permissions';
 import { getProjectMemberRole } from '@/lib/queries/project-members.queries';
 import { getProjectInOrg } from '@/lib/queries/projects.queries';
 import { findOverlappingEntry, getWeekStatus } from '@/lib/queries/timesheet.queries';
+import { TIME_FORMAT } from '@/lib/time';
 import type { EntryTiming } from '@/lib/timesheet';
 import { formatInTZ } from '@/lib/week';
 
@@ -93,7 +94,7 @@ export async function assertNoOverlap(
     excludeId,
   );
   if (!hit?.startTime) return;
-  const fmt = (d: Date) => formatInTZ(d, owner.timezone, 'HH:mm');
+  const fmt = (d: Date) => formatInTZ(d, owner.timezone, TIME_FORMAT);
   const range = `${fmt(hit.startTime)}–${hit.endTime ? fmt(hit.endTime) : 'now (running timer)'}`;
   throw new ConflictError(`Overlaps an existing entry on ${hit.entryDate} (${range})`, {
     conflictingEntryId: hit.id,

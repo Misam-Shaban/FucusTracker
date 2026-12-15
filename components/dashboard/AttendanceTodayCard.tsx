@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 
 import { formatTimeInTz } from '@/components/attendance/attendance-format';
 import { computeWorkedSeconds } from '@/lib/attendance';
-import { formatDuration } from '@/lib/time';
+import { formatDuration, formatTimeOfDay } from '@/lib/time';
 import type { TodayAttendance } from '@/types/attendance';
 
 import { ClockButton } from './ClockButton';
@@ -59,7 +59,7 @@ export function AttendanceTodayCard({ attendance: t }: { attendance: TodayAttend
       </dl>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">
-          {offNote ?? `Office ${t.office.officeStartTime}–${t.office.officeEndTime}`}
+          {offNote ?? `Office ${formatTimeOfDay(t.office.officeStartTime)}–${formatTimeOfDay(t.office.officeEndTime)}`}
         </p>
         <ClockButton clockedIn={clockedIn} clockedOut={clockedOut} />
       </div>

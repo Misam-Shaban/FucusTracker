@@ -1,6 +1,7 @@
 'use client';
 
 import { useUserTimeZone } from '@/components/providers/timezone-provider';
+import { DATE_TIME_FULL_FORMAT } from '@/lib/time';
 import { cn } from '@/lib/utils';
 import { formatIsoInTZ } from '@/lib/week';
 import type { NotificationItem } from '@/types/notifications';
@@ -29,7 +30,7 @@ export function NotificationRow({
           <p className={cn('text-xs text-muted-foreground', compact && 'line-clamp-2')}>{n.body}</p>
         ) : null}
         <p className="text-xs text-muted-foreground">
-          <time dateTime={n.createdAt} title={formatIsoInTZ(n.createdAt, timeZone, 'PPpp')}>
+          <time dateTime={n.createdAt} title={formatIsoInTZ(n.createdAt, timeZone, DATE_TIME_FULL_FORMAT)}>
             {timeAgo(n.createdAt)}
           </time>
         </p>

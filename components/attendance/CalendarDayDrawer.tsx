@@ -92,9 +92,7 @@ function DrawerBody({
     <>
       <SheetHeader>
         <SheetTitle>{format(parseISO(day.date), 'EEEE, MMMM d, yyyy')}</SheetTitle>
-        <SheetDescription>
-          {user.name} · {tz}
-        </SheetDescription>
+        <SheetDescription>{user.name}</SheetDescription>
       </SheetHeader>
 
       <div className="flex-1 space-y-6 overflow-y-auto p-6">
@@ -220,7 +218,7 @@ function CorrectionForm({
         void submit();
       }}
     >
-      <p className="text-xs text-muted-foreground">Times are in {tz}. Worked hours are recomputed.</p>
+      <p className="text-xs text-muted-foreground">Times are in the employee’s local time. Worked hours are recomputed.</p>
       <FormField label="Status" htmlFor="corr-status">
         <Select value={status} onValueChange={(v) => setStatus(v as CorrectableStatus)}>
           <SelectTrigger id="corr-status">

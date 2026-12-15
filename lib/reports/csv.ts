@@ -1,4 +1,4 @@
-import { secondsToHours } from '@/lib/time';
+import { secondsToHours, TIME_FORMAT } from '@/lib/time';
 import { formatInTZ } from '@/lib/week';
 
 /** CSV export for Time reports (modules/reports-time.md §8). Pure — no DB. */
@@ -44,7 +44,7 @@ export function formatDecimalHours(seconds: number): string {
 }
 
 export function buildTimeCsv(rows: readonly TimeCsvRow[], timeZone: string): string {
-  const time = (d: Date | null) => (d ? formatInTZ(d, timeZone, 'HH:mm') : '');
+  const time = (d: Date | null) => (d ? formatInTZ(d, timeZone, TIME_FORMAT) : '');
   const lines = [TIME_CSV_HEADER.join(',')];
   for (const r of rows) {
     lines.push(

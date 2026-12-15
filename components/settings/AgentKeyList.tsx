@@ -21,6 +21,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { settingsErrorMessage, useAgentKeys, useSettingsAction } from '@/hooks/use-settings';
 import { revokeAgentKey } from '@/lib/actions/settings.actions';
 import { qk } from '@/lib/query-keys';
+import { DATE_TIME_FULL_FORMAT } from '@/lib/time';
 import { MAX_ACTIVE_AGENT_KEYS } from '@/lib/validations/settings';
 import { formatIsoInTZ } from '@/lib/week';
 import type { AgentKeyItem } from '@/types/settings';
@@ -85,7 +86,7 @@ export function AgentKeyList() {
                     <TableCell className="whitespace-nowrap">{formatIsoInTZ(k.createdAt, timeZone, 'MMM d, yyyy')}</TableCell>
                     <TableCell className="whitespace-nowrap">
                       {k.lastUsedAt ? (
-                        <span title={formatIsoInTZ(k.lastUsedAt, timeZone, 'PPpp')}>
+                        <span title={formatIsoInTZ(k.lastUsedAt, timeZone, DATE_TIME_FULL_FORMAT)}>
                           {formatDistanceToNow(parseISO(k.lastUsedAt), { addSuffix: true })}
                         </span>
                       ) : (

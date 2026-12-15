@@ -116,7 +116,7 @@ export function CalendarView({
               <span className="tabular-nums text-foreground">{data.summary[s]}</span>
             </span>
           ))}
-          {canPickUser ? <span className="ml-auto">Showing {data.user.name} · {data.user.timezone}</span> : null}
+          {canPickUser ? <span className="ml-auto">Showing {data.user.name}</span> : null}
         </div>
       ) : null}
 
@@ -218,8 +218,12 @@ function CalendarDayCell({
         {day.holiday ? <p className="truncate font-medium">{day.holiday.name}</p> : null}
         {r?.clockInAt ? (
           <>
-            <p className="font-mono tabular-nums">
-              {formatTimeInTz(r.clockInAt, tz)}–{r.clockOutAt ? formatTimeInTz(r.clockOutAt, tz) : '…'}
+            {/* inline-block: narrow cells wrap between the two times, never before AM/PM */}
+            <p className="font-mono text-[10px] tabular-nums sm:text-xs">
+              <span className="inline-block whitespace-nowrap">{formatTimeInTz(r.clockInAt, tz)}–</span>
+              <span className="inline-block whitespace-nowrap">
+                {r.clockOutAt ? formatTimeInTz(r.clockOutAt, tz) : '…'}
+              </span>
             </p>
             {r.clockOutAt ? (
               <p className="font-medium tabular-nums">{formatHoursMinutes(r.totalWorkedSeconds)} h</p>
