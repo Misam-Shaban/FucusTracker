@@ -2,6 +2,7 @@
 
 import { CheckCircle2, Eye, MoreHorizontal, XCircle } from 'lucide-react';
 
+import { useUserTimeZone } from '@/components/providers/timezone-provider';
 import { OvertimeBadge } from '@/components/timesheet/overtime-badge';
 import { StatusBadge } from '@/components/timesheet/status-badge';
 import { Button } from '@/components/ui/button';
@@ -56,6 +57,7 @@ export function ApprovalsTable({
   onApprove: (item: ApprovalQueueItem) => void;
   onReject: (item: ApprovalQueueItem) => void;
 }) {
+  const timeZone = useUserTimeZone();
   const selectable = items.filter(isSelectable);
   const allSelected = selectable.length > 0 && selectable.every((i) => selected.has(i.timesheetId));
   const someSelected = selectable.some((i) => selected.has(i.timesheetId));
@@ -159,7 +161,7 @@ export function ApprovalsTable({
                     <StatusBadge status={item.status} />
                   </TableCell>
                   <TableCell className="hidden whitespace-nowrap text-sm text-muted-foreground lg:table-cell">
-                    {formatDateTime(item.submittedAt)}
+                    {formatDateTime(item.submittedAt, timeZone)}
                   </TableCell>
                   <TableCell onClick={(e) => e.stopPropagation()}>
                     <DropdownMenu>

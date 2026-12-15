@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { displayName, managerOptions, useUserDetail, useUsers } from '@/hooks/use-users';
 import { formatDuration } from '@/lib/time';
+import { formatIsoInTZ } from '@/lib/week';
 
 import { DeactivateUserDialog } from './DeactivateUserDialog';
 import { EditUserDialog } from './EditUserDialog';
@@ -116,7 +117,7 @@ export function UserDetailView({ userId, actorId }: { userId: string; actorId: s
               <dt className="text-muted-foreground">Working days</dt>
               <dd>{user.workingDays.map((d) => DAY_NAMES[d]).join(', ') || '—'}</dd>
               <dt className="text-muted-foreground">Joined</dt>
-              <dd>{format(parseISO(user.joinedAt), 'd MMM yyyy')}</dd>
+              <dd>{formatIsoInTZ(user.joinedAt, user.timezone, 'd MMM yyyy')}</dd>
             </dl>
           </CardContent>
         </Card>

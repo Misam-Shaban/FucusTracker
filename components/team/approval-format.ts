@@ -1,6 +1,6 @@
 import { format, parseISO } from 'date-fns';
 
-import { addDaysToDateKey } from '@/lib/week';
+import { addDaysToDateKey, formatIsoInTZ } from '@/lib/week';
 
 /** "Nov 24 – Nov 30, 2026" for a Monday date key. */
 export function weekRangeLabel(weekStart: string): string {
@@ -10,9 +10,9 @@ export function weekRangeLabel(weekStart: string): string {
   return `${format(start, sameYear ? 'MMM d' : 'MMM d, yyyy')} – ${format(end, 'MMM d, yyyy')}`;
 }
 
-/** "Nov 28, 18:00" in the viewer's local time, or an em dash. */
-export function formatDateTime(isoString: string | null): string {
-  return isoString ? format(new Date(isoString), 'MMM d, HH:mm') : '—';
+/** "Nov 28, 18:00" in the viewer's timezone, or an em dash. */
+export function formatDateTime(isoString: string | null, timeZone: string): string {
+  return isoString ? formatIsoInTZ(isoString, timeZone, 'MMM d, HH:mm') : '—';
 }
 
 export function personName(p: { fullName: string | null; email?: string | null }): string {

@@ -149,7 +149,8 @@ export async function updateSelf(input: UpdateSelfInput): Promise<ActionResult<{
     if (data.fullName && data.fullName !== actor.fullName) {
       await syncClerkName(actor.id, data.fullName);
     }
-    revalidatePath('/settings/profile');
+    // The dashboard layout provides the user's timezone to every page.
+    revalidatePath('/', 'layout');
     revalidateUserPages(actor.id);
     return { id: actor.id };
   });

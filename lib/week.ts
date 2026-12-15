@@ -13,6 +13,9 @@ export const WEEK_STARTS_ON = 1 as const; // Monday
 /** `yyyy-MM-dd` key used for DATE columns (entry_date, week_start_date, ...). */
 export const DATE_KEY_FORMAT = 'yyyy-MM-dd';
 
+/** Fallback when no user row is available; matches the `users.timezone` DB default. */
+export const DEFAULT_TIME_ZONE = 'Asia/Karachi';
+
 /** Start of the user-local week (Monday 00:00 in `tz`) as a UTC instant. */
 export function getWeekStart(date: Date, tz: string): Date {
   const zoned = toZonedTime(date, tz);
@@ -41,6 +44,14 @@ export function toUTC(date: Date, tz: string): Date {
 /** Format a UTC instant in the given timezone using a date-fns format string. */
 export function formatInTZ(date: Date, tz: string, fmt: string): string {
   return formatInTimeZone(date, tz, fmt);
+}
+
+/**
+ * Format an ISO timestamp from the API in the given timezone. Use this instead of
+ * date-fns `format`, which uses the runtime's timezone (UTC on the server).
+ */
+export function formatIsoInTZ(iso: string, tz: string, fmt: string): string {
+  return formatInTZ(new Date(iso), tz, fmt);
 }
 
 /** User-local calendar date (`yyyy-MM-dd`) for a UTC instant. */

@@ -2,6 +2,7 @@
 
 import { CheckCircle2, LockOpen, XCircle } from 'lucide-react';
 
+import { useUserTimeZone } from '@/components/providers/timezone-provider';
 import { useApprovalHistory } from '@/hooks/use-timesheet-approvals';
 import type { ApprovalHistoryAction } from '@/types/timesheet';
 
@@ -27,6 +28,7 @@ export function ApprovalHistoryTab({
   page: number;
   onPageChange: (page: number) => void;
 }) {
+  const timeZone = useUserTimeZone();
   const { data, isLoading, error } = useApprovalHistory(page);
 
   if (isLoading) return <TableSkeleton rows={5} cols={3} />;
@@ -58,7 +60,7 @@ export function ApprovalHistoryTab({
                 {h.reason ? <p className="text-muted-foreground">“{h.reason}”</p> : null}
               </div>
               <time dateTime={h.createdAt} className="shrink-0 text-xs text-muted-foreground">
-                {formatDateTime(h.createdAt)}
+                {formatDateTime(h.createdAt, timeZone)}
               </time>
             </li>
           );

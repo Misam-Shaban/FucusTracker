@@ -5,6 +5,7 @@ import { CalendarCog, ChevronLeft, ChevronRight, PlayCircle } from 'lucide-react
 import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
 
+import { useUserTimeZone } from '@/components/providers/timezone-provider';
 import { Button } from '@/components/ui/button';
 import { useAttendanceCalendar } from '@/hooks/use-attendance';
 import { shiftMonth, weekdayOfDateKey } from '@/lib/attendance';
@@ -67,6 +68,7 @@ export function CalendarView({
     sync(month, next);
   }
 
+  const viewerTimeZone = useUserTimeZone();
   const days = data?.days ?? [];
   const leadingBlanks = days[0] ? (weekdayOfDateKey(days[0].date) + 6) % 7 : 0;
   const openDay = openDate ? (days.find((d) => d.date === openDate) ?? null) : null;
@@ -145,7 +147,7 @@ export function CalendarView({
                       <CalendarDayCell
                         key={day.date}
                         day={day}
-                        tz={data?.user.timezone ?? 'UTC'}
+                        tz={data?.user.timezone ?? viewerTimeZone}
                         isToday={day.date === data?.today}
                         onOpen={() => setOpenDate(day.date)}
                       />

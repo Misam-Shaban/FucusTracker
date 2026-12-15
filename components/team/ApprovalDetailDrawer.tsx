@@ -4,6 +4,7 @@ import { CheckCircle2, ShieldAlert, XCircle } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
+import { useUserTimeZone } from '@/components/providers/timezone-provider';
 import { OvertimeBadge } from '@/components/timesheet/overtime-badge';
 import { StatusBadge } from '@/components/timesheet/status-badge';
 import { TimesheetWeekGrid } from '@/components/timesheet/timesheet-week-grid';
@@ -62,6 +63,7 @@ function DrawerBody({
   onClose: () => void;
   onReject: (item: ApprovalQueueItem) => void;
 }) {
+  const timeZone = useUserTimeZone();
   const summary = useMemberTimesheet(item.userId, item.weekStartDate);
   const entries = useMemberEntries(item.userId, item.weekStartDate);
   const approve = useTimesheetAction(approveTimesheet);
@@ -115,12 +117,12 @@ function DrawerBody({
         <dl className="grid grid-cols-2 gap-x-4 gap-y-1 pt-1 text-xs text-muted-foreground sm:grid-cols-3">
           <div>
             <dt className="inline">Submitted: </dt>
-            <dd className="inline">{formatDateTime(s?.submittedAt ?? item.submittedAt)}</dd>
+            <dd className="inline">{formatDateTime(s?.submittedAt ?? item.submittedAt, timeZone)}</dd>
           </div>
           {status === 'approved' ? (
             <div>
               <dt className="inline">Approved: </dt>
-              <dd className="inline">{formatDateTime(s?.approvedAt ?? item.approvedAt)}</dd>
+              <dd className="inline">{formatDateTime(s?.approvedAt ?? item.approvedAt, timeZone)}</dd>
             </div>
           ) : null}
           <div>

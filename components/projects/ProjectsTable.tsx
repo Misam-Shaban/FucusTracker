@@ -1,10 +1,10 @@
 'use client';
 
-import { format, parseISO } from 'date-fns';
 import { FolderKanban, LayoutGrid, List, Plus, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
+import { useUserTimeZone } from '@/components/providers/timezone-provider';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -25,6 +25,7 @@ import {
 import { useProjects } from '@/hooks/use-projects';
 import type { ProjectStatus, Role } from '@/lib/db/schema';
 import { cn } from '@/lib/utils';
+import { formatIsoInTZ } from '@/lib/week';
 import type { ProjectListItem } from '@/types/team';
 
 import { BudgetBar, ColorDot, ProjectStatusBadge } from './ProjectBadges';
@@ -45,6 +46,7 @@ const SORTERS: Record<SortKey, (a: ProjectListItem, b: ProjectListItem) => numbe
 /** List with search, status filter, sort; table or card grid. */
 export function ProjectsTable({ actor }: { actor: { id: string; role: Role } }) {
   const canCreate = actor.role === 'admin' || actor.role === 'manager';
+  const timeZone = useUserTimeZone();
   const { data, isLoading, error } = useProjects();
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<StatusFilter>('active');
@@ -189,7 +191,7 @@ export function ProjectsTable({ actor }: { actor: { id: string; role: Role } }) 
                     )}
                   </TableCell>
                   <TableCell className="hidden text-muted-foreground lg:table-cell">
-                    {format(parseISO(p.createdAt), 'd MMM yyyy')}
+                    {formatIsoInTZ(p.createdAt, timeZone, 'd MMM yyyy')}
                   </TableCell>
                 </TableRow>
               ))}

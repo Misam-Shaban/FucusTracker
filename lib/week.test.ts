@@ -4,6 +4,7 @@ import {
   addDaysToDateKey,
   dateKeyToUTC,
   formatInTZ,
+  formatIsoInTZ,
   getWeekRange,
   getWeekStart,
   getWeekDateKeys,
@@ -124,6 +125,13 @@ describe('date key helpers', () => {
   it('formatInTZ formats in the target zone', () => {
     const d = new Date('2026-12-01T04:00:00Z');
     expect(formatInTZ(d, 'Asia/Karachi', 'yyyy-MM-dd HH:mm')).toBe('2026-12-01 09:00');
+  });
+
+  it('formatIsoInTZ shows the zone wall clock, not the runtime (UTC) one', () => {
+    expect(formatIsoInTZ('2026-12-01T04:00:00.000Z', 'Asia/Karachi', 'PPpp')).toBe('Dec 1, 2026, 9:00:00 AM');
+    // 20:30 UTC is already the next calendar day in Karachi.
+    expect(formatIsoInTZ('2026-12-01T20:30:00.000Z', 'Asia/Karachi', 'MMM d, HH:mm')).toBe('Dec 2, 01:30');
+    expect(formatIsoInTZ('2026-12-01T20:30:00.000Z', 'America/New_York', 'MMM d, HH:mm')).toBe('Dec 1, 15:30');
   });
 
   it('isValidTimeZone', () => {

@@ -1,6 +1,8 @@
 'use client';
 
+import { useUserTimeZone } from '@/components/providers/timezone-provider';
 import { cn } from '@/lib/utils';
+import { formatIsoInTZ } from '@/lib/week';
 import type { NotificationItem } from '@/types/notifications';
 
 import { NOTIFICATION_ICON_STYLES, notificationIcon, timeAgo } from './notification-format';
@@ -13,6 +15,7 @@ export function NotificationRow({
   notification: NotificationItem;
   compact?: boolean;
 }) {
+  const timeZone = useUserTimeZone();
   const Icon = notificationIcon(n.type);
   return (
     <div className="flex w-full min-w-0 items-start gap-3">
@@ -26,7 +29,7 @@ export function NotificationRow({
           <p className={cn('text-xs text-muted-foreground', compact && 'line-clamp-2')}>{n.body}</p>
         ) : null}
         <p className="text-xs text-muted-foreground">
-          <time dateTime={n.createdAt} title={new Date(n.createdAt).toLocaleString()}>
+          <time dateTime={n.createdAt} title={formatIsoInTZ(n.createdAt, timeZone, 'PPpp')}>
             {timeAgo(n.createdAt)}
           </time>
         </p>

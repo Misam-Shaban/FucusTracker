@@ -6,10 +6,12 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 
 import { HolidayManagerDialog } from '@/components/attendance/HolidayManagerDialog';
+import { useUserTimeZone } from '@/components/providers/timezone-provider';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useOrgSettings } from '@/hooks/use-settings';
 import { cn } from '@/lib/utils';
+import { todayDateKey } from '@/lib/week';
 import type { OrgSettings } from '@/types/settings';
 
 import { AttendanceSettingsForm } from './AttendanceSettingsForm';
@@ -22,6 +24,7 @@ import { SettingsSection } from './settings-shared';
 
 /** Org settings (Admin). Active tab lives in `?tab=` so it survives refresh / can be linked. */
 export function OrgSettingsTabs({ initialSettings, initialTab }: { initialSettings: OrgSettings; initialTab: OrgSettingsTab }) {
+  const timeZone = useUserTimeZone();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -70,7 +73,7 @@ export function OrgSettingsTabs({ initialSettings, initialTab }: { initialSettin
         {tab === 'attendance' && <AttendanceSettingsForm key={formKey} settings={settings} />}
         {tab === 'screenshots' && <ScreenshotSettingsForm key={formKey} settings={settings} />}
         {tab === 'categories' && <CategoriesManager />}
-        {tab === 'holidays' && <HolidaysPanel initialYear={new Date().getFullYear()} />}
+        {tab === 'holidays' && <HolidaysPanel initialYear={Number(todayDateKey(timeZone).slice(0, 4))} />}
         {tab === 'agent' && <SensitivePatternsEditor key={formKey} settings={settings} />}
       </div>
     </div>

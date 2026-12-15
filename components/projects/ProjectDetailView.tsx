@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
+import { useUserTimeZone } from '@/components/providers/timezone-provider';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,6 +24,7 @@ import { useProject } from '@/hooks/use-projects';
 import { archiveProject } from '@/lib/actions/project.actions';
 import { qk } from '@/lib/query-keys';
 import { formatDuration } from '@/lib/time';
+import { formatIsoInTZ } from '@/lib/week';
 
 import { BudgetBar, ColorDot, ProjectStatusBadge } from './ProjectBadges';
 import { ProjectFormDialog } from './ProjectFormDialog';
@@ -32,6 +34,7 @@ import { DetailPageSkeleton } from '@/components/layout/page-skeletons';
 /** Detail: stats, members, recent entries (modules/projects.md §7). */
 export function ProjectDetailView({ projectId, actorId }: { projectId: string; actorId: string }) {
   const queryClient = useQueryClient();
+  const timeZone = useUserTimeZone();
   const { data: project, isLoading, error } = useProject(projectId);
   const [editing, setEditing] = useState(false);
   const [archiving, setArchiving] = useState(false);
@@ -81,7 +84,7 @@ export function ProjectDetailView({ projectId, actorId }: { projectId: string; a
             <ProjectStatusBadge status={project.status} />
             <span>{project.isBillableDefault ? 'Billable' : 'Non-billable'} by default</span>
             <span aria-hidden>·</span>
-            <span>Created {format(parseISO(project.createdAt), 'd MMM yyyy')}</span>
+            <span>Created {formatIsoInTZ(project.createdAt, timeZone, 'd MMM yyyy')}</span>
           </div>
           {project.description ? <p className="max-w-2xl text-sm">{project.description}</p> : null}
         </div>

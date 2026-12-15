@@ -1,9 +1,10 @@
 'use client';
 
-import { format, formatDistanceToNow, parseISO } from 'date-fns';
+import { formatDistanceToNow, parseISO } from 'date-fns';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
+import { useUserTimeZone } from '@/components/providers/timezone-provider';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -21,6 +22,7 @@ import { settingsErrorMessage, useAgentKeys, useSettingsAction } from '@/hooks/u
 import { revokeAgentKey } from '@/lib/actions/settings.actions';
 import { qk } from '@/lib/query-keys';
 import { MAX_ACTIVE_AGENT_KEYS } from '@/lib/validations/settings';
+import { formatIsoInTZ } from '@/lib/week';
 import type { AgentKeyItem } from '@/types/settings';
 
 import { GenerateKeyDialog } from './GenerateKeyDialog';
@@ -28,6 +30,7 @@ import { SettingsSection } from './settings-shared';
 
 /** The caller's active Desktop Agent keys + revoke. */
 export function AgentKeyList() {
+  const timeZone = useUserTimeZone();
   const { data: keys, isLoading, error } = useAgentKeys();
   const [revoking, setRevoking] = useState<AgentKeyItem | null>(null);
   const revoke = useSettingsAction(revokeAgentKey, [qk.settings.agentKeys()]);
@@ -79,10 +82,10 @@ export function AgentKeyList() {
                   <TableRow key={k.id}>
                     <TableCell className="font-mono text-xs">{k.keyPrefix}…</TableCell>
                     <TableCell>{k.deviceName ?? <span className="text-muted-foreground">—</span>}</TableCell>
-                    <TableCell className="whitespace-nowrap">{format(parseISO(k.createdAt), 'MMM d, yyyy')}</TableCell>
+                    <TableCell className="whitespace-nowrap">{formatIsoInTZ(k.createdAt, timeZone, 'MMM d, yyyy')}</TableCell>
                     <TableCell className="whitespace-nowrap">
                       {k.lastUsedAt ? (
-                        <span title={format(parseISO(k.lastUsedAt), 'PPpp')}>
+                        <span title={formatIsoInTZ(k.lastUsedAt, timeZone, 'PPpp')}>
                           {formatDistanceToNow(parseISO(k.lastUsedAt), { addSuffix: true })}
                         </span>
                       ) : (

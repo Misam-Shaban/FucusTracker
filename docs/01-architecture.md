@@ -258,6 +258,8 @@ Week boundaries: Compute user-local Monday → convert to UTC for query.
 
 Use: date-fns-tz — fromZonedTime, toZonedTime.
 
+Display: users.timezone (default Asia/Karachi). Client components call useUserTimeZone() (components/providers/timezone-provider.tsx) and format with formatIsoInTZ. Never use date-fns format() or toLocaleString() on a timestamp — they use the runtime's timezone (UTC on the server).
+
 NEVER use new Date().getDay() for week start.
 
 ALWAYS pass timezone from client to server in queries that involve week/date boundaries.
