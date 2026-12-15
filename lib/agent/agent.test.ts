@@ -76,7 +76,22 @@ describe('agent sync schema', () => {
     });
     expect(r.samples[0]?.activeDomain).toBeUndefined();
     expect(r.samples[0]?.activeWindowTitle).toBe('');
-    expect(agentSyncSchema.safeParse({ samples: [{ ...sample, activeApp: null }] }).success).toBe(false);
+  });
+  it('stores a null activeApp as "unknown" without failing the batch', () => {
+    const r = agentSyncSchema.parse({ samples: [sample, { ...sample, activeApp: null }] });
+    expect(r.samples.map((s) => s.activeApp)).toEqual(['Code.exe', 'unknown']);
+    expect(agentSyncSchema.safeParse({ samples: [{ ...sample, activeApp: '' }] }).success).toBe(false);
+  });
+  it('defaults null or missing idleSeconds to 0 and accepts 0-60', () => {
+    const { idleSeconds: _omitted, ...withoutIdle } = sample;
+    const r = agentSyncSchema.parse({
+      samples: [{ ...sample, idleSeconds: null }, withoutIdle, { ...sample, idleSeconds: 60 }],
+    });
+    expect(r.samples.map((s) => s.idleSeconds)).toEqual([0, 0, 60]);
+    expect(agentSyncSchema.safeParse({ samples: [{ ...sample, idleSeconds: -1 }] }).success).toBe(false);
+  });
+  it.each(Object.keys(sample))('does not fail the batch when %s is null', (field) => {
+    expect(agentSyncSchema.safeParse({ samples: [sample, { ...sample, [field]: null }] }).success).toBe(true);
   });
   it('caps batch sizes and idle seconds', () => {
     expect(agentSyncSchema.safeParse({ samples: Array(101).fill(sample) }).success).toBe(false);

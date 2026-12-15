@@ -128,6 +128,11 @@ export async function ingestAgentSync(
   // ── Samples: minute-align, dedupe within the batch (last wins), categorize, upsert.
   const byMinute = new Map<number, AgentSyncInput['samples'][number]>();
   input.samples.forEach((s, i) => {
+    if (s.sampleAt === null) {
+      samples.rejected += 1;
+      addError(`samples[${i}]: sampleAt is missing`);
+      return;
+    }
     const minute = Math.floor(Date.parse(s.sampleAt) / MINUTE_MS) * MINUTE_MS;
     if (minute > latestAllowed) {
       samples.rejected += 1;

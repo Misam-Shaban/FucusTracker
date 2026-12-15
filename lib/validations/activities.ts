@@ -17,11 +17,22 @@ export const IDLE_THRESHOLD_SECONDS = 30;
 
 const isoDateTime = z.iso.datetime({ offset: true });
 
+/** Stored as the app name when the agent can't detect it (e.g. Linux Wayland). */
+export const UNKNOWN_APP = 'unknown';
+
+// The desktop agent sends explicit nulls for values it doesn't have (e.g. no
+// domain when a non-browser app is focused), so null is treated as "absent".
+// One null must never fail the whole batch.
 export const agentSampleSchema = z.object({
-  sampleAt: isoDateTime,
-  activeApp: z.string().trim().min(1).max(200),
-  // The desktop agent sends explicit nulls for values it doesn't have (e.g. no
-  // domain when a non-browser app is focused), so null is treated as "absent".
+  // There is no safe default for a timestamp: ingest rejects just that sample.
+  sampleAt: isoDateTime.nullable(),
+  activeApp: z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .nullable()
+    .transform((v) => v ?? UNKNOWN_APP),
   activeWindowTitle: z
     .string()
     .max(500)
@@ -34,8 +45,17 @@ export const agentSampleSchema = z.object({
     .max(200)
     .nullish()
     .transform((v) => v ?? undefined),
-  isIdle: z.boolean(),
-  idleSeconds: z.number().int().min(0).max(60),
+  isIdle: z
+    .boolean()
+    .nullable()
+    .transform((v) => v ?? false),
+  idleSeconds: z
+    .number()
+    .int()
+    .min(0)
+    .max(60)
+    .nullish()
+    .transform((v) => v ?? 0),
 });
 export type AgentSampleInput = z.output<typeof agentSampleSchema>;
 
