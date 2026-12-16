@@ -309,6 +309,42 @@ Desktop agent authentication
 
 Indexes: `(user_id)`, `(key_hash)` unique
 
+### 16a. agent_auth_requests
+Browser-based device login: one row per attempt. Rows are deleted a day after they expire.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | UUID PK | |
+| organization_id | TEXT NULL | set on approval |
+| user_id | TEXT NULL | set on approval |
+| device_code | TEXT | 64-char hex secret held by the agent |
+| user_code | TEXT | shown to the user, e.g. `BCDF-1234` |
+| status | TEXT | 'pending' \| 'approved' \| 'consumed' \| 'expired' |
+| device_name, os_info | TEXT NULL | |
+| expires_at | TIMESTAMPTZ | 10 minutes after creation |
+| created_at | TIMESTAMPTZ | |
+
+Indexes: `(device_code)` unique, `(user_code)` unique, `(expires_at)`
+
+### 16b. agent_devices
+Connected devices and their current token pair
+
+| Column | Type | Notes |
+|---|---|---|
+| id | UUID PK | |
+| organization_id | TEXT | |
+| user_id | TEXT | |
+| device_name | TEXT | |
+| os_info | TEXT NULL | |
+| access_token_hash, refresh_token_hash | TEXT | HMAC-SHA256 with `AGENT_API_KEY_SECRET` |
+| access_expires_at | TIMESTAMPTZ | 1 hour |
+| refresh_expires_at | TIMESTAMPTZ | 30 days, renewed on every refresh |
+| last_used_at | TIMESTAMPTZ NULL | |
+| revoked_at | TIMESTAMPTZ NULL | |
+| created_at | TIMESTAMPTZ | |
+
+Indexes: `(organization_id, user_id)`, `(access_token_hash)` unique, `(refresh_token_hash)` unique
+
 ### 17. audit_logs (minimal — for unlock/role changes)
 
 | Column | Type | Notes |
@@ -374,7 +410,7 @@ attendance.ts (attendance_records + away_entries + holidays)
 
 notifications.ts (notifications + audit_logs)
 
-agent.ts (agent_api_keys)
+agent.ts (agent_api_keys, agent_auth_requests, agent_devices)
 
 Index file lib/db/schema/index.ts re-exports all.
 lib/db/index.ts — drizzle client setup with Supabase connection string.

@@ -39,20 +39,34 @@ Sections:
 
 ### 3.3 Desktop Agent (`/settings/desktop-agent`) — All users
 - Explanation card: "Install FocusTracker Desktop Agent"
-- API key section:
+- "Connected Devices" card: device name, system, connected and last used dates, and a
+  Revoke button. Admins see every device in the org.
+- "Legacy API Keys (for scripts/kiosk only)", collapsed:
   - "Generate New Key" button → shows plaintext once in modal (copy)
   - List of keys (prefix, device name, created, last used) + revoke button
   - Warning: "Never share your API key"
-- "Download Windows Agent" button → pre-configured `FocusTrackerAgent.zip`, with
+- "Download Windows Agent" button → `FocusTrackerAgent.zip`, with
   version / size / date below it ("Not yet available" until a release is uploaded)
 
 **Agent download.** The ZIP contains `FocusTrackerAgent.exe`, `config.json`,
 `Install.bat`, `Uninstall.bat` and `README.txt`.
-- Only key hashes are stored, so an existing key can't be put in a new ZIP. Every
-  download creates a new key (device name "Agent download") and counts toward the
-  5-key limit. At the limit the route returns 409 and the user must revoke a key.
+- The ZIP is the same for everyone and holds no credentials. `config.json` has only
+  `api_url`, `screenshot_enabled` and `screenshot_interval_minutes`.
+- The exe must support device login. Builds that require `api_key` in `config.json`
+  refuse to start with this ZIP.
 - The text files are inlined in `lib/agent/templates.ts`. Keep them identical to
   `distribution/agent/*.template` (a unit test checks this).
+
+**Device login.** Replaces API keys for the Desktop Agent.
+1. The agent calls `POST /api/agent/auth/start` and opens `verificationUrl` in the browser.
+2. The user signs in if needed, checks the code and clicks "Approve & Connect" on `/desktop-login`.
+3. The agent, polling `GET /api/agent/auth/poll?deviceCode=…`, receives its tokens once.
+4. It sends `Authorization: Bearer <accessToken>` (valid 1 hour). On 401 it calls
+   `POST /api/agent/auth/refresh`, which replaces both tokens. If that also returns 401
+   (revoked, or unused for 30 days), the user has to log in again.
+
+Poll responses: 200 `pending`; 200 `approved` with tokens; 410 `expired`; 410 `consumed`
+(tokens already handed out); 404 unknown code.
 
 **Publishing a release (manual, Supabase dashboard → Storage):**
 1. Create a **private** bucket named `agent-releases`. Its file size limit must
@@ -65,8 +79,7 @@ For a new version, replace both files. The server reads them with
 `SUPABASE_SERVICE_ROLE_KEY`, so the bucket needs no access policies.
 
 ## 4. Database
-Uses `organizations` (settings) + `agent_api_keys` + `activity_categories` + `category_rules` + `holidays`.
-No new tables.
+Uses `organizations` (settings) + `agent_api_keys` + `agent_auth_requests` + `agent_devices` + `activity_categories` + `category_rules` + `holidays`.
 
 ## 5. API Endpoints
 
@@ -83,7 +96,13 @@ No new tables.
 | GET | `/api/agent/keys` | List own keys | All |
 | POST | `/api/agent/keys` | Generate key | All |
 | DELETE | `/api/agent/keys/:id` | Revoke | All |
-| GET | `/api/agent/download` | Agent ZIP with a new key (409 at the key limit) | All |
+| GET | `/api/agent/download` | Agent ZIP (no credentials) | All |
+| POST | `/api/agent/auth/start` | Begin a device login | Public |
+| GET | `/api/agent/auth/poll` | Login status, then tokens once | Public (device code) |
+| POST | `/api/agent/auth/refresh` | Rotate the token pair | Public (refresh token) |
+| POST | `/api/agent/auth/approve` | Approve a user code | All |
+| GET | `/api/agent/devices` | Own devices (admin: whole org) | All |
+| DELETE | `/api/agent/devices/:id` | Revoke a device | Owner, Admin |
 | GET | `/api/agent/release-info` | `{ data: { version, size, uploadedAt } }`, or `{ data: null }` if unpublished | All |
 
 ### PATCH /api/settings/org — Body (Zod)
@@ -142,7 +161,9 @@ AvatarUploader — uses Supabase Storage (bucket avatars)
 
 Desktop Agent:
 
-AgentKeyList — table with revoke buttons
+ConnectedDevices — table with revoke buttons
+
+AgentKeyList — legacy keys table with revoke buttons
 
 GenerateKeyDialog — shows plaintext once + copy button
 

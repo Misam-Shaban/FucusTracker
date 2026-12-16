@@ -2,17 +2,11 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { AgentKeyLimitError, insertAgentKey } from '@/lib/agent/insert-key';
-import { generateAgentKey } from '@/lib/agent/keys';
 import { AGENT_EXE_NAME, buildAgentZip } from '@/lib/agent/zip';
-import { ConflictError } from '@/lib/errors';
-import type { Actor } from '@/lib/permissions';
-import { countActiveAgentKeys } from '@/lib/queries/settings.queries';
 import { downloadAgentRelease } from '@/lib/storage';
-import { MAX_ACTIVE_AGENT_KEYS } from '@/lib/validations/settings';
 import type { AgentReleaseInfo } from '@/types/settings';
 
-/** Desktop Agent release + per-user ZIP (modules/settings.md §3.3). */
+/** Desktop Agent release + download ZIP (modules/settings.md §3.3). */
 
 const releaseSchema = z.object({
   // Substituted into .bat files, so keep it to harmless characters.
@@ -38,21 +32,8 @@ export async function getAgentRelease(): Promise<AgentReleaseInfo | null> {
   return parsed.data;
 }
 
-const keyLimitConflict = () =>
-  new ConflictError(
-    `You already have ${MAX_ACTIVE_AGENT_KEYS} active API keys. Revoke one below, then download again.`,
-  );
-
-/**
- * Build `actor`'s ZIP. Always creates a key: only hashes of existing keys are
- * stored, so their plaintext can't be put in config.json. The key is saved last,
- * so a missing release or failed build doesn't use up one of the user's keys.
- */
-export async function createAgentDownload(actor: Actor, apiUrl: string): Promise<Buffer> {
-  // Cheap early exit; insertAgentKey() re-checks under a lock.
-  if ((await countActiveAgentKeys(actor.organizationId, actor.id)) >= MAX_ACTIVE_AGENT_KEYS) {
-    throw keyLimitConflict();
-  }
+/** Build the Desktop Agent ZIP. Identical for every user; it contains no credentials. */
+export async function createAgentDownload(apiUrl: string): Promise<Buffer> {
   const [exe, release] = await Promise.all([
     downloadAgentRelease(AGENT_EXE_NAME),
     // The version is cosmetic here; bad metadata shouldn't block the download.
@@ -62,19 +43,5 @@ export async function createAgentDownload(actor: Actor, apiUrl: string): Promise
     }),
   ]);
   if (!exe) throw new AgentReleaseMissingError();
-
-  const minted = generateAgentKey();
-  const zip = await buildAgentZip({
-    exe,
-    apiUrl: apiUrl.replace(/\/+$/, ''),
-    apiKey: minted.key,
-    version: release?.version ?? 'unknown',
-  });
-  try {
-    await insertAgentKey(actor, minted, 'Agent download');
-  } catch (error) {
-    if (error instanceof AgentKeyLimitError) throw keyLimitConflict();
-    throw error;
-  }
-  return zip;
+  return buildAgentZip({ exe, apiUrl, version: release?.version ?? 'unknown' });
 }

@@ -11,13 +11,6 @@ import type { Actor } from '@/lib/permissions';
 import { countActiveAgentKeys } from '@/lib/queries/settings.queries';
 import { MAX_ACTIVE_AGENT_KEYS } from '@/lib/validations/settings';
 
-export class AgentKeyLimitError extends BadRequestError {
-  constructor() {
-    super(`Max ${MAX_ACTIVE_AGENT_KEYS} keys. Revoke one before generating another.`);
-    this.name = 'AgentKeyLimitError';
-  }
-}
-
 /** Store a minted key for `actor` with its audit log and notification. Enforces the active-key cap. */
 export async function insertAgentKey(
   actor: Actor,
@@ -28,7 +21,7 @@ export async function insertAgentKey(
     // Serialize concurrent generations for this user so the cap can't be raced past.
     await tx.select({ id: users.id }).from(users).where(eq(users.id, actor.id)).for('update');
     if ((await countActiveAgentKeys(actor.organizationId, actor.id, tx)) >= MAX_ACTIVE_AGENT_KEYS) {
-      throw new AgentKeyLimitError();
+      throw new BadRequestError(`Max ${MAX_ACTIVE_AGENT_KEYS} keys. Revoke one before generating another.`);
     }
     const [created] = await tx
       .insert(agentApiKeys)

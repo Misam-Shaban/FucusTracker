@@ -146,7 +146,7 @@ lib/
       activities.ts                (activity_categories + category_rules + activity_samples + screenshots)
       attendance.ts                (attendance_records + away_entries + holidays)
       notifications.ts             (notifications + audit_logs)
-      agent.ts                     (agent_api_keys)
+      agent.ts                     (agent_api_keys, agent_auth_requests, agent_devices)
   auth.ts                          (session helpers: requireAuth, getCurrentUser)
   permissions.ts                   (requireRole, isDirectReport, canViewUser, canApproveTimesheet)
   errors.ts                        (Unauthenticated/Forbidden/NotFound errors + errorResponse)
@@ -209,13 +209,14 @@ Client Component
 Pattern C — Desktop Agent Ingest
 
 Desktop Agent (external)
-  → POST /api/agent/sync with agent_api_key (per-user, hashed in DB)
-    → verify key → identify userId + orgId
+  → device login: POST /api/agent/auth/start → user approves at /desktop-login → GET /api/agent/auth/poll returns tokens
+  → POST /api/agent/sync with `Authorization: Bearer <access token>` (or a legacy X-Agent-Key)
+    → verify token → identify userId + orgId
     → validate payload (Zod)
     → upsert activity samples, screenshots meta
     → return 200
 
-    Agent has its own auth (API key), NOT Clerk session. See computer-activities module.
+    Agent has its own auth (device tokens, or legacy API keys), NOT Clerk session. See computer-activities module.
 
 5. TanStack Query Keys (Consistent Naming)
 

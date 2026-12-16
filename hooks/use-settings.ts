@@ -6,7 +6,7 @@ import { ActionError } from '@/hooks/use-timesheet';
 import { fetchData } from '@/lib/fetcher';
 import { qk } from '@/lib/query-keys';
 import type { ActionResult } from '@/types';
-import type { AgentKeyItem, AgentReleaseInfo, CategoryItem, OrgSettings } from '@/types/settings';
+import type { AgentDeviceItem, AgentKeyItem, AgentReleaseInfo, CategoryItem, OrgSettings } from '@/types/settings';
 
 /** Settings server state (modules/settings.md). */
 
@@ -29,6 +29,29 @@ export function useAgentKeys() {
   return useQuery({
     queryKey: qk.settings.agentKeys(),
     queryFn: () => fetchData<AgentKeyItem[]>('/api/agent/keys'),
+  });
+}
+
+export function useAgentDevices() {
+  return useQuery({
+    queryKey: qk.settings.agentDevices(),
+    queryFn: () => fetchData<AgentDeviceItem[]>('/api/agent/devices'),
+    // Approval happens in another tab, so pick up the new device on return.
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+  });
+}
+
+export function useRevokeAgentDevice() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const res = await fetch(`/api/agent/devices/${id}`, { method: 'DELETE' });
+      if (res.ok) return;
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      throw new Error(body?.error ?? `Could not revoke device (${res.status})`);
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: qk.settings.agentDevices() }),
   });
 }
 

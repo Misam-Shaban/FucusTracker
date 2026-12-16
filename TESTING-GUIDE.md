@@ -119,6 +119,8 @@ What the unit tests cover:
 | `lib/validations/validations.test.ts` | Zod schemas for time entries, projects, users, reports and approvals |
 | `lib/validations/settings.test.ts` | Org settings schema (time formats, ranges, pattern limit) |
 | `lib/validations/notification.test.ts` | Notification payload validation |
+| `lib/agent/device-auth.test.ts` | Device login: token hashing, poll states, refresh rotation, revoking |
+| `lib/agent/auth.test.ts` | Agent request auth: Bearer token, legacy key, rejections |
 | `lib/agent/agent.test.ts` | Agent key generation and hashing, sync schema, category matching |
 | `lib/reports/reports.test.ts` | Role-scoped user lists, date range limits, CSV formatting |
 | `components/layout/nav-items.test.ts` | Sidebar items shown for each role |
@@ -266,7 +268,8 @@ Each section lists the main flows. The full step-by-step list is in `test-cases.
   - Deleting a default category returns 403.
   - Rules match by app, domain or title keyword.
 - Profile: name, phone, timezone and avatar. Avatars must be JPG, PNG or WebP and at most 2 MB.
-- Desktop Agent keys:
+- Desktop Agent devices: a connected device is listed, and revoking it stops its sync with 401.
+- Desktop Agent legacy keys:
   - A generated key has the form `sk_live_…` and is shown only once.
   - The list shows the prefix, device, created and last used dates.
   - Revoke works. A 6th active key returns 400 "Max 5 keys".
@@ -295,7 +298,10 @@ Each section lists the main flows. The full step-by-step list is in `test-cases.
 
 ## 6. Desktop Agent API tests (curl)
 
-Get a key from **Settings → Desktop Agent → Generate New Key**, or use the dev key the
+The Desktop Agent itself uses device login (`docs/modules/settings.md` §3.3). These tests use a
+legacy API key, which the same endpoints still accept.
+
+Get a key from **Settings → Desktop Agent → Legacy API Keys → Generate new key**, or use the dev key the
 seed script printed.
 
 ```bash

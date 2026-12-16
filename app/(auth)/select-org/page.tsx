@@ -8,7 +8,10 @@ export const metadata = { title: 'Select organization' };
  * (e.g. right after accepting an invitation in another browser).
  * Personal accounts are hidden — FocusTracker is org-only.
  */
-export default function SelectOrgPage() {
+export default function SelectOrgPage({ searchParams }: { searchParams: { next?: string | string[] } }) {
+  // Only the one destination middleware sends, so this can't become an open redirect.
+  const { next } = searchParams;
+  const afterUrl = typeof next === 'string' && next.startsWith('/desktop-login?') ? next : '/';
   return (
     <div className="flex w-full max-w-md flex-col items-center gap-6">
       <div className="space-y-2 text-center">
@@ -22,8 +25,8 @@ export default function SelectOrgPage() {
       </div>
       <OrganizationList
         hidePersonal
-        afterSelectOrganizationUrl="/"
-        afterCreateOrganizationUrl="/"
+        afterSelectOrganizationUrl={afterUrl}
+        afterCreateOrganizationUrl={afterUrl}
         appearance={{
           elements: {
             rootBox: 'w-full',

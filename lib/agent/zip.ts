@@ -4,13 +4,12 @@ import { INSTALL_BAT, README_TXT, UNINSTALL_BAT } from '@/lib/agent/templates';
 
 export const AGENT_EXE_NAME = 'FocusTrackerAgent.exe';
 
-export type AgentZipInput = { exe: Buffer; apiUrl: string; apiKey: string; version: string };
+export type AgentZipInput = { exe: Buffer; apiUrl: string; version: string };
 
-/** Build the pre-configured Desktop Agent ZIP in memory. */
-export async function buildAgentZip({ exe, apiUrl, apiKey, version }: AgentZipInput): Promise<Buffer> {
+/** Build the Desktop Agent ZIP in memory. */
+export async function buildAgentZip({ exe, apiUrl, version }: AgentZipInput): Promise<Buffer> {
   const config = {
     api_url: apiUrl,
-    api_key: apiKey,
     screenshot_enabled: true,
     screenshot_interval_minutes: 10,
   };

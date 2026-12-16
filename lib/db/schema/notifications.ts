@@ -25,6 +25,7 @@ export const AUDIT_TARGET_TYPES = [
   'organization',
   'activity_category',
   'agent_api_key',
+  'agent_device',
 ] as const;
 export type AuditTargetType = (typeof AUDIT_TARGET_TYPES)[number];
 

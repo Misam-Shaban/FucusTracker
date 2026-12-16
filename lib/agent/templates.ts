@@ -14,7 +14,7 @@ rem  FocusTracker Agent - Install.bat  (version __VERSION__)
 rem
 rem  Expects, in the same folder as this file:
 rem    FocusTrackerAgent.exe   the agent
-rem    config.json             your personal configuration (server URL + API key)
+rem    config.json             configuration (server URL)
 rem    Uninstall.bat           optional; copied to the install folder
 rem
 rem  Installs for the current user only. No administrator rights needed.
@@ -88,7 +88,9 @@ echo   FocusTracker Agent was installed successfully.
 echo.
 echo   It is now running: look for the green "F" icon in
 echo   the system tray (click the ^^ arrow on the taskbar).
-echo   Right-click the icon to pause tracking or quit.
+echo.
+echo   NEXT STEP: right-click the icon, choose Login and
+echo   approve this PC in your browser.
 echo.
 echo   Installed to: %INSTALL_DIR%
 echo   To uninstall: run Uninstall.bat in that folder.
@@ -195,8 +197,8 @@ export const README_TXT = crlf(String.raw`FocusTracker Agent (version __VERSION_
 
 The FocusTracker Agent runs in the background on your Windows PC and sends
 your activity (active app, window title, idle time and periodic screenshots)
-to your FocusTracker account. This download is already set up for your
-account: you do not need to enter an API key.
+to your FocusTracker account. You connect it to your account by logging in
+with your browser: there is no API key to enter.
 
 
 INSTALL
@@ -210,6 +212,8 @@ INSTALL
    Press Enter for Yes, or type N and press Enter for No.
 4. The agent starts. Look for the green "F" icon in the system tray (click
    the ^ arrow at the right end of the taskbar if you don't see it).
+5. Right-click the icon and choose Login. Your browser opens FocusTracker:
+   sign in if asked, check that the code matches and click "Approve & Connect".
 
 After installing, you can delete the extracted folder.
 
@@ -221,6 +225,7 @@ The agent is installed for your Windows user only, in:
 USING THE AGENT
 ---------------
 Right-click the tray icon:
+   Login            connect this PC to your FocusTracker account
    Pause / Resume   stop or restart tracking (the icon turns grey when paused)
    Quit             stop the agent until you start it again
 

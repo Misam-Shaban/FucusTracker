@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
 import { AgentReleaseMissingError, createAgentDownload } from '@/lib/agent/download';
-import { errorResponse, ForbiddenError } from '@/lib/errors';
+import { siteUrl } from '@/lib/agent/request';
+import { errorResponse } from '@/lib/errors';
 import { getCurrentUser } from '@/lib/permissions';
 import { StorageError } from '@/lib/storage';
 
@@ -26,24 +27,19 @@ function streamBuffer(buffer: Buffer): ReadableStream<Uint8Array> {
 }
 
 /**
- * GET /api/agent/download — Desktop Agent ZIP pre-configured with a new API key.
+ * GET /api/agent/download — Desktop Agent ZIP. Contains no credentials: the user
+ * connects the agent with a browser login after installing.
  * Clerk session, enforced here because middleware skips /api/agent/*.
- * 409 when the caller is at the active-key limit.
  */
 export async function GET(req: NextRequest) {
   try {
-    const actor = await getCurrentUser();
-    // This GET creates a key, so don't let links on other sites trigger it.
-    if (req.headers.get('sec-fetch-site') === 'cross-site') {
-      throw new ForbiddenError('Download the agent from Settings → Desktop Agent.');
-    }
-    const zip = await createAgentDownload(actor, process.env.NEXT_PUBLIC_SITE_URL || req.nextUrl.origin);
+    await getCurrentUser();
+    const zip = await createAgentDownload(siteUrl(req));
     return new Response(streamBuffer(zip), {
       headers: {
         'Content-Type': 'application/zip',
         'Content-Disposition': 'attachment; filename="FocusTrackerAgent.zip"',
         'Cache-Control': 'no-store',
-        'X-Key-Auto-Created': '1',
       },
     });
   } catch (error) {

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
-import { authenticateAgent } from '@/lib/agent/auth';
+import { authenticateAgentRequest } from '@/lib/agent/auth';
 import { BadRequestError, errorResponse } from '@/lib/errors';
 import { getAgentConfig, ingestAgentSync } from '@/lib/queries/agent.queries';
 import { agentSyncSchema } from '@/lib/validations/activities';
@@ -12,12 +12,12 @@ const MAX_BODY_BYTES = 16 * 1024 * 1024;
 
 /**
  * POST /api/agent/sync — Desktop Agent batch ingest.
- * Auth: `X-Agent-Key` (NOT Clerk; middleware skips /api/agent/*).
+ * Auth: device Bearer token or legacy `X-Agent-Key` (NOT Clerk; middleware skips /api/agent/*).
  * → { accepted, rejected, samples, screenshots, errors, config }
  */
 export async function POST(req: NextRequest) {
   try {
-    const { user } = await authenticateAgent(req);
+    const { user } = await authenticateAgentRequest(req);
 
     const length = Number(req.headers.get('content-length') ?? 0);
     if (length > MAX_BODY_BYTES) throw new BadRequestError('Payload too large');

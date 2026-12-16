@@ -4,7 +4,8 @@ import { NextResponse } from 'next/server';
 /**
  * Routes that do not require a Clerk session.
  * - Webhooks are verified by Svix signature inside the handler.
- * - Desktop Agent routes use their own API-key auth (see 01-architecture.md, Pattern C).
+ * - Desktop Agent routes do their own auth: device tokens / API keys, or
+ *   getCurrentUser() for the browser-facing ones (see 01-architecture.md, Pattern C).
  */
 const isPublicRoute = createRouteMatcher([
   '/sign-in(.*)',
@@ -36,7 +37,12 @@ export default clerkMiddleware(async (auth, req) => {
     if (isApiRoute(req)) {
       return NextResponse.json({ error: 'No active organization' }, { status: 403 });
     }
-    return NextResponse.redirect(new URL('/select-org', req.url));
+    const selectOrg = new URL('/select-org', req.url);
+    // Don't lose the device code on the way to connecting the Desktop Agent.
+    if (req.nextUrl.pathname === '/desktop-login') {
+      selectOrg.searchParams.set('next', `/desktop-login${req.nextUrl.search}`);
+    }
+    return NextResponse.redirect(selectOrg);
   }
 });
 

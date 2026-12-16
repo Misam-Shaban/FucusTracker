@@ -85,7 +85,7 @@ export function GenerateKeyDialog({ activeCount }: { activeCount: number }) {
               <DialogHeader>
                 <DialogTitle>Copy your API key now</DialogTitle>
                 <DialogDescription>
-                  This is the only time the key is shown. Paste it into the FocusTracker Desktop Agent.
+                  This is the only time the key is shown. Paste it into your script or kiosk configuration.
                 </DialogDescription>
               </DialogHeader>
               <div className="flex gap-2">

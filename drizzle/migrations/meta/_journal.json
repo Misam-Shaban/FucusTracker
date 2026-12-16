@@ -36,6 +36,13 @@
       "when": 1796299380852,
       "tag": "0004_time_entries_project_idx",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797458687272,
+      "tag": "0005_agent_device_login",
+      "breakpoints": true
     }
   ]
 }

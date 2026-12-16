@@ -9,12 +9,13 @@ import { expect, test } from '@playwright/test';
  * route is covered automatically — no list to keep in sync.
  *
  * - Clerk routes: no session → middleware / getCurrentUser() → 401.
- * - /api/agent/{sync,config}: no X-Agent-Key → 401.
+ * - /api/agent/{sync,config}: no Bearer token or X-Agent-Key → 401.
+ * - /api/agent/auth/{start,poll}: excluded — public, they begin a device login.
  * - /api/webhooks/*: excluded — authenticated by Svix signature, not a session.
  */
 
 const API_DIR = path.join(process.cwd(), 'app', 'api');
-const EXCLUDED = [/^\/api\/webhooks\//];
+const EXCLUDED = [/^\/api\/webhooks\//, /^\/api\/agent\/auth\/(start|poll)$/];
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
 
 /** Stand-in values for dynamic segments; auth must fail before they are looked up. */

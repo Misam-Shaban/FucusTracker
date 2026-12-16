@@ -53,7 +53,7 @@ export function AgentKeyList() {
       title="API keys"
       description={
         <>
-          Keys authenticate the Desktop Agent as you. <strong>Never share your API key.</strong> {count}/
+          Keys let a script or kiosk sync activity as you. <strong>Never share your API key.</strong> {count}/
           {MAX_ACTIVE_AGENT_KEYS} active.
         </>
       }
@@ -65,7 +65,7 @@ export function AgentKeyList() {
         ) : error ? (
           <p className="text-sm text-destructive">{error.message}</p>
         ) : count === 0 ? (
-          <p className="text-sm text-muted-foreground">No active keys. Generate one to connect the Desktop Agent.</p>
+          <p className="text-sm text-muted-foreground">No active keys. The Desktop Agent doesn&apos;t need one.</p>
         ) : (
           <div className="rounded-md border">
             <Table>
