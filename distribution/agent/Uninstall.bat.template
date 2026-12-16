@@ -4,7 +4,7 @@ rem  FocusTracker Agent - Uninstall.bat  (version __VERSION__)
 rem
 rem  Stops the agent and removes everything Install.bat created:
 rem    %LOCALAPPDATA%\FocusTracker   (program, queue.json, agent.log)
-rem    %APPDATA%\FocusTracker        (config.json)
+rem    %APPDATA%\FocusTracker        (config.json, auth.json)
 rem    the Start Menu shortcut and the auto-start registry entry
 rem ===========================================================================
 setlocal

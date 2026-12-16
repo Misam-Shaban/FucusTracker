@@ -4,7 +4,7 @@ rem  FocusTracker Agent - Install.bat  (version __VERSION__)
 rem
 rem  Expects, in the same folder as this file:
 rem    FocusTrackerAgent.exe   the agent
-rem    config.json             your personal configuration (server URL + API key)
+rem    config.json             configuration (server URL)
 rem    Uninstall.bat           optional; copied to the install folder
 rem
 rem  Installs for the current user only. No administrator rights needed.
@@ -76,9 +76,12 @@ echo.
 echo  ====================================================
 echo   FocusTracker Agent was installed successfully.
 echo.
-echo   It is now running: look for the green "F" icon in
+echo   It is now running: look for the "F" icon in
 echo   the system tray (click the ^^ arrow on the taskbar).
-echo   Right-click the icon to pause tracking or quit.
+echo.
+echo   NEXT STEP: click "Sign in with Browser" in the window
+echo   that opens (or right-click the icon, Login...) and
+echo   approve this PC in your browser.
 echo.
 echo   Installed to: %INSTALL_DIR%
 echo   To uninstall: run Uninstall.bat in that folder.
