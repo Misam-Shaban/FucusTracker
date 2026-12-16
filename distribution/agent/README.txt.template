@@ -3,8 +3,8 @@ FocusTracker Agent (version __VERSION__)
 
 The FocusTracker Agent runs in the background on your Windows PC and sends
 your activity (active app, window title, idle time and periodic screenshots)
-to your FocusTracker account. You connect it to your account by logging in
-with your browser: there is no API key to enter.
+to your FocusTracker account. This download is already set up for your
+account: you do not need to enter an API key.
 
 
 INSTALL
@@ -18,8 +18,6 @@ INSTALL
    Press Enter for Yes, or type N and press Enter for No.
 4. The agent starts. Look for the green "F" icon in the system tray (click
    the ^ arrow at the right end of the taskbar if you don't see it).
-5. Right-click the icon and choose Login. Your browser opens FocusTracker:
-   sign in if asked, check that the code matches and click "Approve & Connect".
 
 After installing, you can delete the extracted folder.
 
@@ -30,10 +28,21 @@ The agent is installed for your Windows user only, in:
 
 USING THE AGENT
 ---------------
+The colour of the "F" icon shows what the agent is doing:
+   green   tracking            amber   paused or private time
+   red     needs attention     grey    you are idle
+           (wrong API key or no connection for a while: open Options...)
+
 Right-click the tray icon:
-   Login            connect this PC to your FocusTracker account
-   Pause / Resume   stop or restart tracking (the icon turns grey when paused)
-   Quit             stop the agent until you start it again
+   Tracking mode       Automatic, Private Time (15 min, 30 min, 1 hour or
+                       until you resume), Pause Tracking, Resume Tracking
+   Open FocusTracker in Browser
+   Force Synchronization   send your data now
+   Options...          settings window: connection and API key, status,
+                       screenshots, Start with Windows (also: click the icon)
+   Open Log Folder
+   Help                version and About
+   Exit                stop the agent until you start it again
 
 To start it again: Start menu > "FocusTracker Agent".
 
@@ -41,6 +50,8 @@ To start it again: Start menu > "FocusTracker Agent".
 TURN OFF AUTO-START
 -------------------
 Either:
+   - Right-click the tray icon > Options... and switch off
+     "Start with Windows", or
    - Open Task Manager (Ctrl+Shift+Esc) > "Startup apps" tab, right-click
      "FocusTrackerAgent" and choose Disable, or
    - Run Install.bat again and answer N to the auto-start question.
