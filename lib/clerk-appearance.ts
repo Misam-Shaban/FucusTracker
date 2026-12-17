@@ -1,17 +1,22 @@
 /**
  * Clerk component theme matching the shadcn/ui zinc palette (app/globals.css).
- * Clerk derives shades from these, so they must be concrete colors, not CSS vars.
+ * The colors reference the theme's CSS variables, so Clerk's sign-in, sign-up,
+ * org picker and UserButton follow light/dark mode with the rest of the app.
+ * Clerk derives its shades from these with color-mix().
  */
 export const clerkAppearance = {
   variables: {
-    colorPrimary: '#18181b', // zinc-900 — --primary
-    colorPrimaryForeground: '#fafafa',
-    colorForeground: '#09090b', // --foreground
-    colorMutedForeground: '#71717a', // --muted-foreground
-    colorBackground: '#ffffff',
-    colorInput: '#ffffff',
-    colorBorder: '#e4e4e7', // --border
-    colorNeutral: '#18181b',
+    colorPrimary: 'hsl(var(--primary))',
+    colorPrimaryForeground: 'hsl(var(--primary-foreground))',
+    colorForeground: 'hsl(var(--foreground))',
+    colorMutedForeground: 'hsl(var(--muted-foreground))',
+    colorMuted: 'hsl(var(--muted))',
+    colorBackground: 'hsl(var(--card))',
+    colorInput: 'hsl(var(--background))',
+    colorInputForeground: 'hsl(var(--foreground))',
+    colorBorder: 'hsl(var(--border))',
+    colorRing: 'hsl(var(--ring))',
+    colorNeutral: 'hsl(var(--foreground))',
     borderRadius: '0.5rem', // --radius
     fontFamily: 'inherit',
   },

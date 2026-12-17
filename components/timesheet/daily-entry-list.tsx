@@ -111,7 +111,7 @@ export function DailyEntryList({ date, today, tz }: { date: string; today: strin
               >
                 <div className="flex min-w-0 flex-1 items-start gap-3">
                   {e.isIdle ? (
-                    <Coffee className="mt-0.5 size-4 shrink-0 text-amber-600" aria-label="Away time" />
+                    <Coffee className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-label="Away time" />
                   ) : (
                     <ColorDot color={e.projectColor ?? '#94a3b8'} className="mt-1.5" />
                   )}

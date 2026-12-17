@@ -165,7 +165,7 @@ export function ActivitiesSummaryView({ state }: { state: ActivitiesUrlState }) 
                     <XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={16} tick={{ fontSize: 12, fill: 'hsl(var(--muted-foreground))' }} />
                     <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: 'hsl(var(--muted-foreground))' }} tickFormatter={(v: number) => `${v}h`} />
                     <Tooltip content={<SecondsTooltip />} />
-                    <Line type="monotone" dataKey="hours" stroke="hsl(var(--primary))" strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} />
+                    <Line type="monotone" dataKey="hours" stroke="hsl(var(--primary))" strokeWidth={2} dot={{ r: 3, fill: 'hsl(var(--background))' }} isAnimationActive={false} />
                   </LineChart>
                 </ResponsiveContainer>
               </div>

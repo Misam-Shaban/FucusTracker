@@ -4,6 +4,7 @@ import { ClerkProvider } from '@clerk/nextjs';
 
 import { clerkAppearance } from '@/lib/clerk-appearance';
 import { QueryProvider } from '@/components/providers/query-provider';
+import { ThemeProvider } from '@/components/providers/theme-provider';
 import { Toaster } from '@/components/ui/sonner';
 
 import './globals.css';
@@ -34,10 +35,13 @@ export default function RootLayout({
 }>) {
   return (
     <ClerkProvider appearance={clerkAppearance}>
-      <html lang="en">
+      {/* next-themes sets the theme class on <html> before hydration. */}
+      <html lang="en" suppressHydrationWarning>
         <body className={`${geistSans.variable} ${geistMono.variable} font-sans`}>
-          <QueryProvider>{children}</QueryProvider>
-          <Toaster richColors closeButton position="top-right" />
+          <ThemeProvider>
+            <QueryProvider>{children}</QueryProvider>
+            <Toaster richColors closeButton position="top-right" />
+          </ThemeProvider>
         </body>
       </html>
     </ClerkProvider>

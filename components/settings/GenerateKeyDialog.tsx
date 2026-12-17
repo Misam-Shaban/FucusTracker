@@ -101,7 +101,7 @@ export function GenerateKeyDialog({ activeCount }: { activeCount: number }) {
                 </Button>
               </div>
               <p className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
-                <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
+                <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
                 Never share your API key. Anyone with it can submit activity as you. If it leaks, revoke it.
               </p>
               <DialogFooter>

@@ -38,7 +38,7 @@ export function ApproveDeviceCard({ userCode, deviceName, osInfo, accountLabel }
     return (
       <Card className="w-full max-w-md" role="status">
         <CardHeader className="items-center text-center">
-          <CheckCircle2 className="size-8 text-emerald-600" aria-hidden />
+          <CheckCircle2 className="size-8 text-emerald-600 dark:text-emerald-400" aria-hidden />
           <CardTitle className="text-lg">Device connected!</CardTitle>
           <CardDescription>You can return to the FocusTracker Desktop Agent.</CardDescription>
         </CardHeader>

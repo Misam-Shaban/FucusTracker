@@ -5,6 +5,7 @@ import type { Role } from '@/lib/db/schema';
 
 import { MobileNav } from './mobile-nav';
 import { NotificationBell } from './NotificationBell';
+import { ThemeToggle } from './theme-toggle';
 import { TimerWidget } from './timer-widget';
 
 export function Header({ role }: { role: Role }) {
@@ -18,6 +19,7 @@ export function Header({ role }: { role: Role }) {
       </div>
       <div className="ml-auto flex items-center gap-2">
         <TimerWidget />
+        <ThemeToggle />
         <NotificationBell />
         <UserButton />
       </div>

@@ -174,9 +174,9 @@ export function TimeClockWidget({ focus = false }: { focus?: boolean }) {
                   <li key={`${a.type}-${a.at}-${i}`} className="flex items-center justify-between gap-3">
                     <span className="flex items-center gap-2">
                       {a.type === 'clock_in' ? (
-                        <LogIn className="size-4 text-emerald-600" />
+                        <LogIn className="size-4 text-emerald-600 dark:text-emerald-400" />
                       ) : a.type === 'clock_out' ? (
-                        <LogOut className="size-4 text-red-600" />
+                        <LogOut className="size-4 text-red-600 dark:text-red-400" />
                       ) : (
                         <Coffee className="size-4 text-muted-foreground" />
                       )}
