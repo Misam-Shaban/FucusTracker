@@ -146,7 +146,7 @@ lib/
       activities.ts                (activity_categories + category_rules + activity_samples + screenshots)
       attendance.ts                (attendance_records + away_entries + holidays)
       notifications.ts             (notifications + audit_logs)
-      agent.ts                     (agent_api_keys, agent_auth_requests, agent_devices)
+      agent.ts                     (agent_auth_requests, agent_devices)
   auth.ts                          (session helpers: requireAuth, getCurrentUser)
   permissions.ts                   (requireRole, isDirectReport, canViewUser, canApproveTimesheet)
   errors.ts                        (Unauthenticated/Forbidden/NotFound errors + errorResponse)
@@ -210,13 +210,13 @@ Pattern C — Desktop Agent Ingest
 
 Desktop Agent (external)
   → device login: POST /api/agent/auth/start → user approves at /desktop-login → GET /api/agent/auth/poll returns tokens
-  → POST /api/agent/sync with `Authorization: Bearer <access token>` (or a legacy X-Agent-Key)
-    → verify token → identify userId + orgId
+  → POST /api/agent/sync with `Authorization: Bearer <access token>` (the only accepted credential)
+    → hash token, look up a non-revoked, unexpired agent_devices row → userId + orgId (else 401 { error: 'Unauthorized' })
     → validate payload (Zod)
     → upsert activity samples, screenshots meta
     → return 200
 
-    Agent has its own auth (device tokens, or legacy API keys), NOT Clerk session. See computer-activities module.
+    Agent auth is exclusively browser device login (Bearer access token + rotating refresh token), NOT Clerk session. Devices are managed under Settings → Desktop Agent → Connected Devices. See computer-activities module.
 
 5. TanStack Query Keys (Consistent Naming)
 
@@ -298,7 +298,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=
 SUPABASE_SERVICE_ROLE_KEY=     # server-only, for Storage
 
 # Desktop Agent API
-AGENT_API_KEY_SECRET=          # used to hash agent keys
+AGENT_API_KEY_SECRET=          # HMAC secret for device access/refresh token hashes
 NEXT_PUBLIC_SITE_URL=          # api_url in the agent ZIP (default: request origin)
 
 # Optional

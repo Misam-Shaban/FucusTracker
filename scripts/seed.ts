@@ -31,7 +31,6 @@ import {
   type ClerkOrgInfo,
 } from '@/lib/clerk-sync';
 import { createCategoryMatcher } from '@/lib/agent/category-assign';
-import { generateAgentKey } from '@/lib/agent/keys';
 import {
   computeClockInStatus,
   computeClockOutStatus,
@@ -46,7 +45,6 @@ import { getWeekStart, getWeekStartDateKey, toDateKey } from '@/lib/week';
 const {
   activityCategories,
   activitySamples,
-  agentApiKeys,
   attendanceRecords,
   auditLogs,
   awayEntries,
@@ -187,7 +185,6 @@ function pickWeighted<T extends readonly [string, string | null, string, number]
   return rows[rows.length - 1] as T;
 }
 
-const SEED_AGENT_DEVICE = 'Seed dev key';
 const SEED_SCREENSHOT_FILE = 'seed-placeholder.jpg';
 
 const DESCRIPTIONS = [
@@ -710,23 +707,6 @@ async function main() {
         activitySampleId: shotSample?.id ?? null,
       });
 
-      // Dev agent API key for Ali Raza (rotated on every seed run; plaintext printed below).
-      let agentKey: string | null = null;
-      if (process.env.AGENT_API_KEY_SECRET) {
-        await tx
-          .delete(agentApiKeys)
-          .where(and(eq(agentApiKeys.userId, shotUser), eq(agentApiKeys.deviceName, SEED_AGENT_DEVICE)));
-        const generated = generateAgentKey();
-        await tx.insert(agentApiKeys).values({
-          organizationId: org.id,
-          userId: shotUser,
-          keyHash: generated.keyHash,
-          keyPrefix: generated.keyPrefix,
-          deviceName: SEED_AGENT_DEVICE,
-        });
-        agentKey = generated.key;
-      }
-
       return {
         tz,
         realMembers,
@@ -739,7 +719,6 @@ async function main() {
         attendanceCount,
         sampleCount: sampleRows.length,
         sampleDays,
-        agentKey,
       };
     });
 
@@ -764,11 +743,6 @@ async function main() {
     console.log(
       `Activity samples: ${summary.sampleCount} (Sara, Ali, Hina · ${summary.sampleDays.join(', ')}) + 1 screenshot row (no file)`,
     );
-    if (summary.agentKey) {
-      console.log(`Dev agent API key (Ali Raza, shown once — re-seed to rotate): ${summary.agentKey}`);
-    } else {
-      console.log('Dev agent API key: skipped (AGENT_API_KEY_SECRET not set)');
-    }
     console.log('Seed complete.');
   } finally {
     await client.end();

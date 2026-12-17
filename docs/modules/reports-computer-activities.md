@@ -72,7 +72,7 @@ Grid/gallery view of screenshots.
 
 ### POST `/api/agent/sync` (Batch upload)
 
-**Auth:** `X-Agent-Key: <api_key>` header. Server hashes → lookup `agent_api_keys.key_hash`.
+**Auth:** `Authorization: Bearer <access token>` only, issued by browser device login (modules/settings.md §3.3). Server computes `HMAC-SHA256(AGENT_API_KEY_SECRET, token)` → looks up a non-revoked, unexpired `agent_devices.access_token_hash`. Missing, invalid, expired or revoked → `401 { error: 'Unauthorized' }`.
 
 **Body (Zod):**
 ```ts
@@ -107,17 +107,15 @@ GET /api/agent/config
 Agent fetches config on startup + every 5 min.
 Returns projects + keywords (for auto-time tracking) + screenshot settings.
 
-Auth: same X-Agent-Key.
-Agent Key Generation (Web UI)
-User goes to Settings → Desktop Agent.
+Auth: same Bearer access token.
+Device Login (Web UI)
+The agent starts a login (`POST /api/agent/auth/start`) and opens `/desktop-login` in the browser.
 
-"Generate API Key" → server creates random key, returns plaintext once.
+The signed-in user checks the code and approves; the agent's poll then receives an access token (1 h) and a refresh token (30 d, rotated by `POST /api/agent/auth/refresh`).
 
-Server stores key_hash = sha256(key), key_prefix = key.slice(0,8).
+Only HMAC hashes of the tokens are stored in `agent_devices`.
 
-User copies key into Desktop Agent.
-
-Revoke button sets revoked_at.
+Settings → Desktop Agent → Connected Devices lists devices; Revoke sets `revoked_at`, after which the agent gets 401.
 
 6. Database Queries
 Summary query
@@ -222,7 +220,7 @@ Category rules CRUD
 Ingest Flow
 Agent POSTs batch (samples + screenshots).
 
-Verify API key → get userId + orgId.
+Verify Bearer access token against agent_devices → get userId + orgId.
 
 Zod validate batch (max 100 samples, max 20 screenshots per request).
 
@@ -270,8 +268,8 @@ Case	Behavior
 Agent offline	Misses batches — no backfill unless agent queues
 Duplicate sample_at	Upsert (last wins)
 Screenshot > 500KB	Rejected, log error, sample still accepted
-Invalid API key	401
-Revoked key	401 + "Key revoked" message
+Missing / invalid / expired token	401 { error: 'Unauthorized' }
+Revoked device	401 { error: 'Unauthorized' } (agent must log in again)
 Screenshots disabled by admin	Agent config returns screenshotEnabled: false, agent stops capturing
 Category rule changed	Only affects future samples; historical keeps old category
 Deleted category	Orphaned samples category_id = null → "Uncategorized"
@@ -318,7 +316,7 @@ export const categoryRuleSchema = z.object({
 □ All 4 UI tabs
 □ Category CRUD UI (in settings)
 □ Category rules CRUD UI
-□ API key generation/revoke UI (in settings)
+□ Device login + Connected Devices UI (in settings)
 □ Seed: activity samples + categories + rules (for testing without agent)
 □ Out of scope: actual Desktop Agent (separate docs)
 

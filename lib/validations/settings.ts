@@ -94,13 +94,3 @@ export const categoryRuleSchema = z
   })
   .refine((r) => r.matchValue.length > 0, { message: 'Value is required', path: ['matchValue'] });
 export type CategoryRuleInput = z.input<typeof categoryRuleSchema>;
-
-export const generateAgentKeySchema = z.object({
-  deviceName: z
-    .string()
-    .trim()
-    .max(100)
-    .optional()
-    .transform((v) => v || undefined),
-});
-export type GenerateAgentKeyInput = z.input<typeof generateAgentKeySchema>;

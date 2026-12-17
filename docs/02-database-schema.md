@@ -281,7 +281,7 @@ Unique: `(organization_id, date)`
 | organization_id | TEXT | |
 | recipient_id | TEXT FK → users | |
 | actor_id | TEXT NULL | who triggered |
-| type | TEXT | 'timesheet_submitted' \| 'timesheet_approved' \| 'timesheet_rejected' \| 'timesheet_unlocked' \| 'user_invited' \| 'user_joined' \| 'attendance_corrected' \| 'project_member_added' \| 'agent_key_generated' |
+| type | TEXT | 'timesheet_submitted' \| 'timesheet_approved' \| 'timesheet_rejected' \| 'timesheet_unlocked' \| 'user_invited' \| 'user_joined' \| 'attendance_corrected' \| 'project_member_added' \| 'agent_key_generated' (legacy, historical rows only) |
 | title | TEXT | |
 | body | TEXT NULL | |
 | link | TEXT NULL | e.g., '/team/timesheet-approvals?week=...' |
@@ -292,24 +292,7 @@ Unique: `(organization_id, date)`
 
 Indexes: `(recipient_id, is_read, created_at DESC)`
 
-### 16. agent_api_keys
-Desktop agent authentication
-
-| Column | Type | Notes |
-|---|---|---|
-| id | UUID PK | |
-| organization_id | TEXT | |
-| user_id | TEXT | |
-| key_hash | TEXT | SHA-256 of raw key |
-| key_prefix | TEXT | first 8 chars, for display |
-| device_name | TEXT NULL | |
-| last_used_at | TIMESTAMPTZ NULL | |
-| revoked_at | TIMESTAMPTZ NULL | |
-| created_at | TIMESTAMPTZ | |
-
-Indexes: `(user_id)`, `(key_hash)` unique
-
-### 16a. agent_auth_requests
+### 16. agent_auth_requests
 Browser-based device login: one row per attempt. Rows are deleted a day after they expire.
 
 | Column | Type | Notes |
@@ -326,7 +309,7 @@ Browser-based device login: one row per attempt. Rows are deleted a day after th
 
 Indexes: `(device_code)` unique, `(user_code)` unique, `(expires_at)`
 
-### 16b. agent_devices
+### 16a. agent_devices
 Connected devices and their current token pair
 
 | Column | Type | Notes |
@@ -410,7 +393,7 @@ attendance.ts (attendance_records + away_entries + holidays)
 
 notifications.ts (notifications + audit_logs)
 
-agent.ts (agent_api_keys, agent_auth_requests, agent_devices)
+agent.ts (agent_auth_requests, agent_devices)
 
 Index file lib/db/schema/index.ts re-exports all.
 lib/db/index.ts — drizzle client setup with Supabase connection string.

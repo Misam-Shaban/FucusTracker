@@ -45,22 +45,26 @@ trap cleanup EXIT
 
 echo "Agent API tests against $BASE"
 fixture cleanup
-KEY=$(fixture create-key)
+TOKEN=$(fixture create-device) # Bearer access token, as issued by browser device login
 SCREENSHOTS_BEFORE=$(fixture screenshots on) # AG-07 needs screenshots enabled; restored on exit
-H=(-H "X-Agent-Key: $KEY")
+H=(-H "Authorization: Bearer $TOKEN")
 JSONH=(-H "Content-Type: application/json")
 
-# AG-01 — config with a valid key
+# AG-01 — config with a valid device token
 http GET /api/agent/config "${H[@]}"
-check AG-01 "config with valid key → 200" 200 "$STATUS"
+check AG-01 "config with valid Bearer token → 200" 200 "$STATUS"
 check AG-01 "config has screenshot settings, patterns, projects" true \
   "$(json 'has("screenshotEnabled") and has("screenshotIntervalMinutes") and (.sensitivePatterns|type=="array") and (.projectsAndKeywords|type=="array")')"
 
-# AG-02 — missing / invalid key
+# AG-02 — missing / invalid token (legacy X-Agent-Key is no longer accepted)
 http GET /api/agent/config
-check AG-02 "config without key → 401" 401 "$STATUS"
-http GET /api/agent/config -H "X-Agent-Key: ftak_invalid"
-check AG-02 "config with invalid key → 401" 401 "$STATUS"
+check AG-02 "config without token → 401" 401 "$STATUS"
+http GET /api/agent/config -H "Authorization: Bearer ftat_invalid"
+check AG-02 "config with invalid token → 401" 401 "$STATUS"
+http POST /api/agent/sync "${JSONH[@]}" -d '{"samples":[]}'
+check AG-02 "sync without token → 401" 401 "$STATUS"
+http GET /api/agent/config -H "X-Agent-Key: ftak_legacy"
+check AG-02 "legacy X-Agent-Key header → 401" 401 "$STATUS"
 
 # AG-03 — sync 2 valid samples
 NOW=$(minute "-2 minutes"); PREV=$(minute "-3 minutes")
@@ -129,11 +133,11 @@ fixture screenshots off >/dev/null
 http GET /api/agent/config "${H[@]}"
 check AG-09 "screenshots off → screenshotEnabled false" false "$(json .screenshotEnabled)"
 
-# AG-08 — revoked key
-fixture revoke-keys
+# AG-08 — revoked device
+fixture revoke-devices
 http GET /api/agent/config "${H[@]}"
-check AG-08 "revoked key → 401" 401 "$STATUS"
-check AG-08 "error says 'Key revoked'" "Key revoked" "$(json .error)"
+check AG-08 "revoked device → 401" 401 "$STATUS"
+check AG-08 "error says 'Unauthorized'" "Unauthorized" "$(json .error)"
 
 echo
 echo "Agent API: $PASS passed, $FAIL failed"

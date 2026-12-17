@@ -13,6 +13,7 @@ export const NOTIFICATION_TYPES = [
   'user_joined',
   'attendance_corrected',
   'project_member_added',
+  // Legacy agent API keys (removed); kept so historical rows stay valid.
   'agent_key_generated',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
@@ -24,6 +25,7 @@ export const AUDIT_TARGET_TYPES = [
   'attendance_record',
   'organization',
   'activity_category',
+  // Legacy agent API keys (removed); kept so historical audit rows stay valid.
   'agent_api_key',
   'agent_device',
 ] as const;

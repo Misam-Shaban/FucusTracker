@@ -3,19 +3,19 @@
  * Run with `pnpm exec tsx e2e/agent/fixture.ts <command> [args]`.
  *
  * Works on the e2e employee from e2e/.auth/state.json (written by Playwright
- * global setup). Keys it creates are tagged device_name = 'e2e-curl'.
+ * global setup). Devices it creates are tagged device_name = 'e2e-curl'.
  *
- *   create-key                 → prints a fresh plaintext key
- *   revoke-keys                → revokes every e2e-curl key
+ *   create-device              → pairs an agent_devices row, prints its Bearer access token
+ *   revoke-devices             → revokes every e2e-curl device
  *   screenshots <on|off>       → sets org screenshot_enabled, prints the previous value
  *   count <sampleAt ISO>       → number of employee samples at that minute
  *   category <sampleAt ISO>    → category name of that sample ('' if none)
- *   cleanup                    → deletes e2e-curl keys and the employee's samples/screenshot rows
+ *   cleanup                    → deletes e2e-curl devices and the employee's samples/screenshot rows
  */
 import dotenv from 'dotenv';
 import postgres from 'postgres';
 
-import { generateAgentKey } from '../../lib/agent/keys';
+import { mintDeviceTokens } from '../../lib/agent/device-tokens';
 import { readState } from '../support/env';
 
 dotenv.config({ path: '.env.local', quiet: true });
@@ -29,15 +29,17 @@ async function main() {
   const sql = postgres(process.env.DATABASE_URL!, { prepare: false, max: 1, onnotice: () => {} });
   try {
     switch (cmd) {
-      case 'create-key': {
-        const k = generateAgentKey();
-        await sql`insert into agent_api_keys (organization_id, user_id, key_hash, key_prefix, device_name)
-                  values (${state.orgId}, ${userId}, ${k.keyHash}, ${k.keyPrefix}, ${DEVICE})`;
-        console.log(k.key);
+      case 'create-device': {
+        const { tokens, columns: c } = mintDeviceTokens(new Date());
+        await sql`insert into agent_devices (organization_id, user_id, device_name, os_info, access_token_hash,
+                    refresh_token_hash, access_expires_at, refresh_expires_at)
+                  values (${state.orgId}, ${userId}, ${DEVICE}, 'curl', ${c.accessTokenHash},
+                    ${c.refreshTokenHash}, ${c.accessExpiresAt}, ${c.refreshExpiresAt})`;
+        console.log(tokens.accessToken);
         break;
       }
-      case 'revoke-keys':
-        await sql`update agent_api_keys set revoked_at = now()
+      case 'revoke-devices':
+        await sql`update agent_devices set revoked_at = now()
                   where user_id = ${userId} and device_name = ${DEVICE} and revoked_at is null`;
         break;
       case 'screenshots': {
@@ -62,7 +64,7 @@ async function main() {
       case 'cleanup':
         await sql`delete from screenshots where user_id = ${userId}`;
         await sql`delete from activity_samples where user_id = ${userId}`;
-        await sql`delete from agent_api_keys where user_id = ${userId} and device_name = ${DEVICE}`;
+        await sql`delete from agent_devices where user_id = ${userId} and device_name = ${DEVICE}`;
         break;
       default:
         throw new Error(`Unknown command: ${cmd}`);

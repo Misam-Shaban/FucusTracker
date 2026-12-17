@@ -43,6 +43,13 @@
       "when": 1797458687272,
       "tag": "0005_agent_device_login",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797524238168,
+      "tag": "0006_drop_agent_api_keys",
+      "breakpoints": true
     }
   ]
 }

@@ -9,7 +9,7 @@ import { expect, test } from '@playwright/test';
  * route is covered automatically — no list to keep in sync.
  *
  * - Clerk routes: no session → middleware / getCurrentUser() → 401.
- * - /api/agent/{sync,config}: no Bearer token or X-Agent-Key → 401.
+ * - /api/agent/{sync,config}: no Bearer token → 401.
  * - /api/agent/auth/{start,poll}: excluded — public, they begin a device login.
  * - /api/webhooks/*: excluded — authenticated by Svix signature, not a session.
  */
@@ -56,7 +56,7 @@ const endpoints = findRouteFiles(API_DIR)
   .sort((a, b) => a.urlPath.localeCompare(b.urlPath) || a.method.localeCompare(b.method));
 
 test.describe('API security: unauthenticated requests → 401', () => {
-  // Plain request context: no stored Clerk session, no cookies, no agent key.
+  // Plain request context: no stored Clerk session, no cookies, no agent Bearer token.
   test.use({ storageState: { cookies: [], origins: [] } });
 
   test('route discovery found the API surface', () => {

@@ -1,11 +1,10 @@
-import { randomBytes, randomInt } from 'node:crypto';
+import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 
-import { hashAgentKey, hashesEqual } from '@/lib/agent/keys';
 import type { AgentAuthRequest, AgentAuthStatus } from '@/lib/db/schema';
 
 /**
  * Codes, tokens and state rules for browser-based device login. Pure (no DB).
- * Tokens are opaque; like agent_api_keys, only their HMAC-SHA256 is stored.
+ * Tokens are opaque; only `HMAC-SHA256(AGENT_API_KEY_SECRET, token)` is stored.
  */
 
 export const AUTH_REQUEST_TTL_SECONDS = 10 * 60;
@@ -38,7 +37,22 @@ export type DeviceTokenColumns = {
   refreshExpiresAt: Date;
 };
 
-export const hashDeviceToken = hashAgentKey;
+function secret(): string {
+  const s = process.env.AGENT_API_KEY_SECRET;
+  if (!s || s.length < 16) throw new Error('AGENT_API_KEY_SECRET is not set (min 16 chars).');
+  return s;
+}
+
+export function hashDeviceToken(token: string): string {
+  return createHmac('sha256', secret()).update(token, 'utf8').digest('hex');
+}
+
+/** Constant-time hex comparison (defence in depth after the indexed lookup). */
+export function hashesEqual(a: string, b: string): boolean {
+  const ab = Buffer.from(a, 'hex');
+  const bb = Buffer.from(b, 'hex');
+  return ab.length === bb.length && timingSafeEqual(ab, bb);
+}
 
 export function verifyDeviceToken(token: string, storedHash: string): boolean {
   return hashesEqual(hashDeviceToken(token), storedHash);

@@ -67,7 +67,6 @@ export const qk = {
   settings: {
     org: () => ['settings-org'] as const,
     categories: () => ['settings-categories'] as const,
-    agentKeys: () => ['agent-keys'] as const,
     agentDevices: () => ['agent-devices'] as const,
     agentRelease: () => ['agent-release'] as const,
   },

@@ -4,7 +4,7 @@
 Two settings areas:
 - **Org Settings** (Admin only) — office hours, screenshots, categories,
   desktop agent config
-- **User Settings** (All) — profile, timezone, desktop agent API key
+- **User Settings** (All) — profile, timezone, desktop agent devices
 
 **Module Owner:** Settings
 **Routes:** `/settings/org`, `/settings/profile`, `/settings/desktop-agent`
@@ -16,7 +16,8 @@ Two settings areas:
 | View org settings | ❌ | ❌ | ✅ |
 | Edit org settings | ❌ | ❌ | ✅ |
 | Manage categories | ❌ | ❌ | ✅ |
-| Manage agent API keys (own) | ✅ | ✅ | ✅ |
+| Connect / revoke own agent devices | ✅ | ✅ | ✅ |
+| Revoke any agent device in the org | ❌ | ❌ | ✅ |
 | Manage holidays | ❌ | ❌ | ✅ |
 
 ## 3. Sub-pages
@@ -41,10 +42,6 @@ Sections:
 - Explanation card: "Install FocusTracker Desktop Agent"
 - "Connected Devices" card: device name, system, connected and last used dates, and a
   Revoke button. Admins see every device in the org.
-- "Legacy API Keys (for scripts/kiosk only)", collapsed:
-  - "Generate New Key" button → shows plaintext once in modal (copy)
-  - List of keys (prefix, device name, created, last used) + revoke button
-  - Warning: "Never share your API key"
 - "Download Windows Agent" button → `FocusTrackerAgent.zip`, with
   version / size / date below it ("Not yet available" until a release is uploaded)
 
@@ -57,7 +54,7 @@ Sections:
 - The text files are inlined in `lib/agent/templates.ts`. Keep them identical to
   `distribution/agent/*.template` (a unit test checks this).
 
-**Device login.** Replaces API keys for the Desktop Agent.
+**Device login.** The only way the Desktop Agent authenticates (there are no API keys).
 1. The agent calls `POST /api/agent/auth/start` and opens `verificationUrl` in the browser.
 2. The user signs in if needed, checks the code and clicks "Approve & Connect" on `/desktop-login`.
 3. The agent, polling `GET /api/agent/auth/poll?deviceCode=…`, receives its tokens once.
@@ -79,7 +76,7 @@ For a new version, replace both files. The server reads them with
 `SUPABASE_SERVICE_ROLE_KEY`, so the bucket needs no access policies.
 
 ## 4. Database
-Uses `organizations` (settings) + `agent_api_keys` + `agent_auth_requests` + `agent_devices` + `activity_categories` + `category_rules` + `holidays`.
+Uses `organizations` (settings) + `agent_auth_requests` + `agent_devices` + `activity_categories` + `category_rules` + `holidays`.
 
 ## 5. API Endpoints
 
@@ -93,9 +90,6 @@ Uses `organizations` (settings) + `agent_api_keys` + `agent_auth_requests` + `ag
 | DELETE | `/api/settings/categories/:id` | Delete (block if `is_default`) | Admin |
 | POST | `/api/settings/category-rules` | Create rule | Admin |
 | DELETE | `/api/settings/category-rules/:id` | Delete rule | Admin |
-| GET | `/api/agent/keys` | List own keys | All |
-| POST | `/api/agent/keys` | Generate key | All |
-| DELETE | `/api/agent/keys/:id` | Revoke | All |
 | GET | `/api/agent/download` | Agent ZIP (no credentials) | All |
 | POST | `/api/agent/auth/start` | Begin a device login | Public |
 | GET | `/api/agent/auth/poll` | Login status, then tokens once | Public (device code) |
@@ -122,15 +116,6 @@ Uses `organizations` (settings) + `agent_api_keys` + `agent_auth_requests` + `ag
   sensitivePatterns?: string[] (max 50),
 }
 Each field optional — patch semantics.
-
-POST /api/agent/keys
-Generate 32-byte random key → base64url → sk_live_<random>
-
-Hash with SHA-256 → store key_hash, key_prefix
-
-Return plaintext key once — never retrievable again
-
-Body: { deviceName?: string }
 
 6. UI Components
 Org Settings:
@@ -163,10 +148,6 @@ Desktop Agent:
 
 ConnectedDevices — table with revoke buttons
 
-AgentKeyList — legacy keys table with revoke buttons
-
-GenerateKeyDialog — shows plaintext once + copy button
-
 AgentInstallInstructions — download button, release info, install steps
 
 7. Business Logic
@@ -190,13 +171,6 @@ Deleting category → orphan rules (category_id null, cleaned up by cascade).
 Use ON DELETE CASCADE on rules.
 
 v1: allow, samples become uncategorized (set category_id = null).
-
-Agent Key Generation
-Max 5 active keys per user.
-
-Plaintext shown once in modal.
-
-key_prefix used for display ("sk_live_abc1...").
 
 Avatar Upload
 Max 2MB, JPG/PNG/WebP.
@@ -245,14 +219,14 @@ export const orgSettingsSchema = z.object({
   return true;
 }, { message: 'Office end must be after start' });
 10. Deliverables Checklist
-□ API: org settings get/patch, categories CRUD, rules CRUD, agent keys CRUD
+□ API: org settings get/patch, categories CRUD, rules CRUD, agent devices list/revoke
 □ Avatar upload to Supabase Storage
 □ OrgSettingsTabs + all forms
 □ CategoriesManager + rules UI
 □ SensitivePatternsEditor
 □ HolidaysManager (or link to attendance)
 □ ProfileSettingsForm
-□ AgentKeyList + GenerateKeyDialog
+□ ConnectedDevices + AgentInstallInstructions
 □ Permission gate (admin) on /settings/org
 □ Seed: default categories (Development, Communication, Browsing, Design) + basic rules
 

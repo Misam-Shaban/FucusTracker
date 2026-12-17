@@ -21,7 +21,7 @@ test.afterAll(async () => {
 test.describe('employee', () => {
   test.use(asRole('employee'));
 
-  test('AG-10: agent endpoints ignore a Clerk session — no X-Agent-Key → 401', async ({ page }) => {
+  test('AG-10: agent endpoints ignore a Clerk session — no Bearer token → 401', async ({ page }) => {
     await page.goto('/'); // fresh Clerk session cookie on this context
     const cookies = await page.context().cookies();
     expect(cookies.some((c) => c.name.startsWith('__session'))).toBe(true);

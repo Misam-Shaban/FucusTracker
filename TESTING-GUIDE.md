@@ -36,8 +36,8 @@ pnpm dev             # http://localhost:3000
 
 **About the seed data:** `pnpm db:seed` creates demo users with synthetic IDs
 (`user_seed_*`). **They can't sign in.** They exist so that reports, approvals and
-dashboards have data to show. The seed script also prints a **dev agent API key
-once**. Copy it, because you need it for the agent tests in section 6.
+dashboards have data to show. For the agent tests in section 6, get a Bearer token
+through device login (see there).
 
 The seeded demo data:
 
@@ -88,7 +88,7 @@ directly in the DB, sign out and back in before testing.
 | Invite users | ❌ | Employees only | Any role |
 | Change role, manager or department; deactivate users | ❌ | ❌ | ✅ |
 | Org settings and categories | ❌ | ❌ | ✅ |
-| Own profile, own agent keys, own notifications | ✅ | ✅ | ✅ |
+| Own profile, own agent devices, own notifications | ✅ | ✅ | ✅ |
 
 **Expected error codes:** 401 when not signed in, 403 when the role is wrong,
 404 when not found, 400 when validation fails (Zod), and 409 for conflicts
@@ -120,8 +120,8 @@ What the unit tests cover:
 | `lib/validations/settings.test.ts` | Org settings schema (time formats, ranges, pattern limit) |
 | `lib/validations/notification.test.ts` | Notification payload validation |
 | `lib/agent/device-auth.test.ts` | Device login: token hashing, poll states, refresh rotation, revoking |
-| `lib/agent/auth.test.ts` | Agent request auth: Bearer token, legacy key, rejections |
-| `lib/agent/agent.test.ts` | Agent key generation and hashing, sync schema, category matching |
+| `lib/agent/auth.test.ts` | Agent request auth: Bearer token only; missing/invalid/legacy-header rejections |
+| `lib/agent/agent.test.ts` | Device token HMAC hashing, sync schema, category matching |
 | `lib/reports/reports.test.ts` | Role-scoped user lists, date range limits, CSV formatting |
 | `components/layout/nav-items.test.ts` | Sidebar items shown for each role |
 
@@ -269,21 +269,18 @@ Each section lists the main flows. The full step-by-step list is in `test-cases.
   - Rules match by app, domain or title keyword.
 - Profile: name, phone, timezone and avatar. Avatars must be JPG, PNG or WebP and at most 2 MB.
 - Desktop Agent devices: a connected device is listed, and revoking it stops its sync with 401.
-- Desktop Agent legacy keys:
-  - A generated key has the form `sk_live_…` and is shown only once.
-  - The list shows the prefix, device, created and last used dates.
-  - Revoke works. A 6th active key returns 400 "Max 5 keys".
+- There is no API key UI: Settings → Desktop Agent shows only the download, install steps and Connected Devices.
 
 ### 4.10 Notifications (header bell) — NT-xx
 - The badge shows the unread count, or "99+" above 99. Data refreshes every 30 s.
 - The dropdown shows the last 10, with "Mark all as read" and "View all".
 - Clicking a notification marks it as read and opens its link. Marking an already-read notification again returns 200 (it's idempotent).
-- Each of the 8 types fires for the right recipient:
+- Each of the 7 active types fires for the right recipient:
   - `timesheet_submitted`, `_approved`, `_rejected` and `_unlocked`
   - `user_joined`
   - `attendance_corrected`
   - `project_member_added`
-  - `agent_key_generated`
+- Old `agent_key_generated` notifications (from the removed API keys) still render; no new ones are created.
 - A user only ever sees their own notifications.
 
 ---
@@ -298,27 +295,32 @@ Each section lists the main flows. The full step-by-step list is in `test-cases.
 
 ## 6. Desktop Agent API tests (curl)
 
-The Desktop Agent itself uses device login (`docs/modules/settings.md` §3.3). These tests use a
-legacy API key, which the same endpoints still accept.
-
-Get a key from **Settings → Desktop Agent → Legacy API Keys → Generate new key**, or use the dev key the
-seed script printed.
+The agent endpoints accept only `Authorization: Bearer <access token>` from browser device login
+(`docs/modules/settings.md` §3.3). Get a token the same way the agent does:
 
 ```bash
 export BASE=http://localhost:3000
-export KEY=sk_live_xxxxxxxxxxxxxxxxxxxxxxxx
+START=$(curl -s -X POST "$BASE/api/agent/auth/start" -H "Content-Type: application/json" -d '{"deviceName":"curl"}')
+echo "$START" | jq -r .verificationUrl   # open it, sign in, click "Approve & Connect"
+# after approving (tokens are returned once):
+export TOKEN=$(curl -s "$BASE/api/agent/auth/poll?deviceCode=$(echo "$START" | jq -r .deviceCode)" | jq -r .accessToken)
 ```
 
-**AG-01: get the config with a valid key (expect 200)**
+Access tokens last 1 hour (`POST /api/agent/auth/refresh` with the refresh token rotates them).
+`bash e2e/agent/agent-api.sh` runs AG-01 … AG-09 automatically with a fixture-created device.
+
+**AG-01: get the config with a valid token (expect 200)**
 ```bash
-curl -s -i "$BASE/api/agent/config" -H "X-Agent-Key: $KEY"
+curl -s -i "$BASE/api/agent/config" -H "Authorization: Bearer $TOKEN"
 ```
 Expect `screenshotEnabled`, `screenshotIntervalMinutes`, `sensitivePatterns` and `projectsAndKeywords`.
 
-**AG-02: no key or an invalid key (expect 401)**
+**AG-02: no token, an invalid token, or the removed `X-Agent-Key` header (expect 401 `{ "error": "Unauthorized" }`)**
 ```bash
 curl -s -i "$BASE/api/agent/config"
-curl -s -i "$BASE/api/agent/config" -H "X-Agent-Key: sk_live_invalid"
+curl -s -i "$BASE/api/agent/config" -H "Authorization: Bearer ftat_invalid"
+curl -s -i "$BASE/api/agent/config" -H "X-Agent-Key: ftak_legacy"
+curl -s -i -X POST "$BASE/api/agent/sync" -H "Content-Type: application/json" -d '{"samples":[]}'
 ```
 
 **AG-03: sync a valid batch (expect 200 with `accepted: 2`)**
@@ -326,7 +328,7 @@ curl -s -i "$BASE/api/agent/config" -H "X-Agent-Key: sk_live_invalid"
 NOW=$(date -u +%Y-%m-%dT%H:%M:00Z)
 PREV=$(date -u -d '-1 minute' +%Y-%m-%dT%H:%M:00Z)
 curl -s -i -X POST "$BASE/api/agent/sync" \
-  -H "X-Agent-Key: $KEY" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d "{\"samples\":[
         {\"sampleAt\":\"$PREV\",\"activeApp\":\"Code.exe\",\"activeWindowTitle\":\"index.ts\",\"isIdle\":false,\"idleSeconds\":0},
         {\"sampleAt\":\"$NOW\",\"activeApp\":\"chrome.exe\",\"activeWindowTitle\":\"GitHub\",\"activeDomain\":\"github.com\",\"isIdle\":false,\"idleSeconds\":5}
@@ -340,32 +342,32 @@ Re-run AG-03. The row count for that minute must not double.
 **AG-05: invalid payloads (expect 400)**
 ```bash
 # idleSeconds out of range (allowed range is 0–60)
-curl -s -i -X POST "$BASE/api/agent/sync" -H "X-Agent-Key: $KEY" -H "Content-Type: application/json" \
+curl -s -i -X POST "$BASE/api/agent/sync" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"samples":[{"sampleAt":"2026-12-01T10:00:00Z","activeApp":"Code.exe","activeWindowTitle":"x","isIdle":false,"idleSeconds":120}]}'
 # empty activeApp
-curl -s -i -X POST "$BASE/api/agent/sync" -H "X-Agent-Key: $KEY" -H "Content-Type: application/json" \
+curl -s -i -X POST "$BASE/api/agent/sync" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"samples":[{"sampleAt":"2026-12-01T10:00:00Z","activeApp":"","activeWindowTitle":"x","isIdle":false,"idleSeconds":0}]}'
 # malformed JSON
-curl -s -i -X POST "$BASE/api/agent/sync" -H "X-Agent-Key: $KEY" -H "Content-Type: application/json" -d '{bad'
+curl -s -i -X POST "$BASE/api/agent/sync" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{bad'
 ```
 
 **AG-06: more than 100 samples (expect 400)**
 ```bash
 python3 -c 'import json;print(json.dumps({"samples":[{"sampleAt":"2026-12-01T%02d:%02d:00Z"%(i//60,i%60),"activeApp":"a","activeWindowTitle":"t","isIdle":False,"idleSeconds":0} for i in range(101)]}))' > /tmp/big.json
-curl -s -i -X POST "$BASE/api/agent/sync" -H "X-Agent-Key: $KEY" -H "Content-Type: application/json" --data @/tmp/big.json
+curl -s -i -X POST "$BASE/api/agent/sync" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" --data @/tmp/big.json
 ```
 
 **AG-07: a screenshot over 500 KB is rejected, but the samples in the same batch are still accepted**
 Send one valid sample plus one screenshot whose `base64` is larger than the limit. Expect `rejected ≥ 1` and the sample accepted.
 
-**AG-08: a revoked key (expect 401 with "Key revoked")**
-Revoke the key in Settings → Desktop Agent, then re-run AG-01.
+**AG-08: a revoked device (expect 401 with "Unauthorized")**
+Revoke the device in Settings → Desktop Agent → Connected Devices, then re-run AG-01.
 
 **AG-09: an admin turns screenshots off**
 Turn off screenshots in Org Settings, then re-run AG-01. Expect `screenshotEnabled: false`.
 
-**AG-10: the agent endpoints don't accept a Clerk session in place of the key**
-Call `/api/agent/sync` from the browser while signed in, without `X-Agent-Key`. Expect 401.
+**AG-10: the agent endpoints don't accept a Clerk session in place of the token**
+Call `/api/agent/sync` from the browser while signed in, without a Bearer token. Expect 401.
 
 ---
 
@@ -381,7 +383,7 @@ Call `/api/agent/sync` from the browser while signed in, without `X-Agent-Key`. 
 | SEC-06 | Report filter bypass | As an employee, `/api/reports/time/details?users=<other-id>` | Other user silently dropped; only your own rows |
 | SEC-07 | Role escalation | As an employee, `PATCH /api/users/me` with `{"role":"admin"}` | The role field is ignored or rejected |
 | SEC-08 | Admin-only APIs | As a manager or employee, call `/api/settings/org` (GET and PATCH) and `POST /api/attendance/holidays` | 403 |
-| SEC-09 | Agent key storage | Look at the `agent_api_keys` table | Only `key_hash` (SHA-256) and `key_prefix` are stored, never the plaintext key |
+| SEC-09 | Agent token storage | Look at the `agent_devices` table | Only `access_token_hash` / `refresh_token_hash` (HMAC-SHA256) are stored, never plaintext tokens |
 | SEC-10 | Screenshot access | Open a screenshot storage path directly, without a signed URL | Denied (the bucket is private) |
 | SEC-11 | Service role key | Search the browser bundle and DevTools for `SUPABASE_SERVICE_ROLE_KEY` or `CLERK_SECRET_KEY` | Not found |
 | SEC-12 | Webhook signature | POST to `/api/webhooks/clerk` without valid Svix headers | Rejected (400 or 401); no DB change |

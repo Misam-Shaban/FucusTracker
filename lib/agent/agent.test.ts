@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { assignCategory, createCategoryMatcher, type CategoryRuleLike } from '@/lib/agent/category-assign';
-import { generateAgentKey, hashAgentKey, hashesEqual } from '@/lib/agent/keys';
+import { hashDeviceToken, hashesEqual, mintDeviceTokens } from '@/lib/agent/device-tokens';
 import {
   agentSyncSchema,
   screenshotsQuerySchema,
@@ -43,16 +43,15 @@ describe('category assignment', () => {
   });
 });
 
-describe('agent keys', () => {
+describe('device token hashing', () => {
   beforeAll(() => {
     process.env.AGENT_API_KEY_SECRET ??= 'test-secret-test-secret-test-secret';
   });
-  it('generates prefixed keys whose hash verifies', () => {
-    const k = generateAgentKey();
-    expect(k.key.startsWith('ftak_')).toBe(true);
-    expect(k.keyPrefix).toBe(k.key.slice(0, 8));
-    expect(hashesEqual(hashAgentKey(k.key), k.keyHash)).toBe(true);
-    expect(hashesEqual(hashAgentKey(`${k.key}x`), k.keyHash)).toBe(false);
+  it('mints prefixed tokens whose HMAC hash verifies', () => {
+    const { tokens, columns } = mintDeviceTokens(new Date());
+    expect(tokens.accessToken.startsWith('ftat_')).toBe(true);
+    expect(hashesEqual(hashDeviceToken(tokens.accessToken), columns.accessTokenHash)).toBe(true);
+    expect(hashesEqual(hashDeviceToken(`${tokens.accessToken}x`), columns.accessTokenHash)).toBe(false);
   });
 });
 

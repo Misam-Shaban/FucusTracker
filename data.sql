@@ -4764,19 +4764,6 @@ c7fafa85-6439-4a9b-920a-832ce3ebcd87	org_3Ms3PHthCQMyiIlHUQTPLTneZhz	user_seed_e
 ALTER TABLE public.activity_samples ENABLE TRIGGER ALL;
 
 --
--- Data for Name: agent_api_keys; Type: TABLE DATA; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.agent_api_keys DISABLE TRIGGER ALL;
-
-COPY public.agent_api_keys (id, organization_id, user_id, key_hash, key_prefix, device_name, last_used_at, revoked_at, created_at) FROM stdin;
-edb4501a-48cd-4302-9346-8340900a87fa	org_3Ms3PHthCQMyiIlHUQTPLTneZhz	user_seed_employee_1	da71ec6348533ba110e3c44bf6ccf35d31dcc700b98f870a20997e809839ee96	ftak_qmd	Seed dev key	\N	\N	2026-12-01 22:21:30.504564+00
-\.
-
-
-ALTER TABLE public.agent_api_keys ENABLE TRIGGER ALL;
-
---
 -- Data for Name: attendance_records; Type: TABLE DATA; Schema: public; Owner: postgres
 --
 

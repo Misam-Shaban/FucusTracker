@@ -12,7 +12,7 @@ const MAX_BODY_BYTES = 16 * 1024 * 1024;
 
 /**
  * POST /api/agent/sync — Desktop Agent batch ingest.
- * Auth: device Bearer token or legacy `X-Agent-Key` (NOT Clerk; middleware skips /api/agent/*).
+ * Auth: device Bearer token only (NOT Clerk; middleware skips /api/agent/*).
  * → { accepted, rejected, samples, screenshots, errors, config }
  */
 export async function POST(req: NextRequest) {

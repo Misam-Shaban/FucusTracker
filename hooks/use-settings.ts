@@ -6,7 +6,7 @@ import { ActionError } from '@/hooks/use-timesheet';
 import { fetchData } from '@/lib/fetcher';
 import { qk } from '@/lib/query-keys';
 import type { ActionResult } from '@/types';
-import type { AgentDeviceItem, AgentKeyItem, AgentReleaseInfo, CategoryItem, OrgSettings } from '@/types/settings';
+import type { AgentDeviceItem, AgentReleaseInfo, CategoryItem, OrgSettings } from '@/types/settings';
 
 /** Settings server state (modules/settings.md). */
 
@@ -22,13 +22,6 @@ export function useCategories() {
   return useQuery({
     queryKey: qk.settings.categories(),
     queryFn: () => fetchData<CategoryItem[]>('/api/settings/categories'),
-  });
-}
-
-export function useAgentKeys() {
-  return useQuery({
-    queryKey: qk.settings.agentKeys(),
-    queryFn: () => fetchData<AgentKeyItem[]>('/api/agent/keys'),
   });
 }
 

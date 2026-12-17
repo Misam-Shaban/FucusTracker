@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 /**
  * GET /api/agent/config — screenshot settings, sensitive title patterns and
  * projects + keywords. Agent calls it on startup and every 5 minutes.
- * Auth: device Bearer token or legacy `X-Agent-Key` (NOT Clerk).
+ * Auth: device Bearer token only (NOT Clerk).
  */
 export async function GET(req: NextRequest) {
   try {

@@ -1,11 +1,11 @@
 import 'server-only';
 
-import { and, asc, count, desc, eq, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq } from 'drizzle-orm';
 
 import { db, type DbExecutor } from '@/lib/db';
-import { activityCategories, agentApiKeys, categoryRules, organizations } from '@/lib/db/schema';
+import { activityCategories, categoryRules, organizations } from '@/lib/db/schema';
 import { NotFoundError } from '@/lib/errors';
-import type { AgentKeyItem, CategoryItem, OrgSettings } from '@/types/settings';
+import type { CategoryItem, OrgSettings } from '@/types/settings';
 
 /** Settings reads (modules/settings.md). Always scoped to the caller's org. */
 
@@ -74,36 +74,4 @@ export async function getCategoryInOrg(organizationId: string, id: string, ex: D
     .where(and(eq(activityCategories.organizationId, organizationId), eq(activityCategories.id, id)))
     .limit(1);
   return row;
-}
-
-const activeKeyWhere = (organizationId: string, userId: string) =>
-  and(
-    eq(agentApiKeys.organizationId, organizationId),
-    eq(agentApiKeys.userId, userId),
-    isNull(agentApiKeys.revokedAt),
-  );
-
-/** The user's own non-revoked keys, newest first. Never exposes the hash. */
-export async function listActiveAgentKeys(organizationId: string, userId: string): Promise<AgentKeyItem[]> {
-  const rows = await db
-    .select({
-      id: agentApiKeys.id,
-      keyPrefix: agentApiKeys.keyPrefix,
-      deviceName: agentApiKeys.deviceName,
-      lastUsedAt: agentApiKeys.lastUsedAt,
-      createdAt: agentApiKeys.createdAt,
-    })
-    .from(agentApiKeys)
-    .where(activeKeyWhere(organizationId, userId))
-    .orderBy(desc(agentApiKeys.createdAt));
-  return rows.map((k) => ({
-    ...k,
-    lastUsedAt: k.lastUsedAt?.toISOString() ?? null,
-    createdAt: k.createdAt.toISOString(),
-  }));
-}
-
-export async function countActiveAgentKeys(organizationId: string, userId: string, ex: DbExecutor = db): Promise<number> {
-  const [row] = await ex.select({ n: count() }).from(agentApiKeys).where(activeKeyWhere(organizationId, userId));
-  return row?.n ?? 0;
 }

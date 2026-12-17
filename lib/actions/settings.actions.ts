@@ -1,15 +1,12 @@
 'use server';
 
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 
 import { runAction } from '@/lib/actions/result';
-import { insertAgentKey } from '@/lib/agent/insert-key';
-import { generateAgentKey as mintAgentKey } from '@/lib/agent/keys';
 import { db } from '@/lib/db';
 import {
   activityCategories,
-  agentApiKeys,
   auditLogs,
   categoryRules,
   organizations,
@@ -27,18 +24,16 @@ import { getCategoryInOrg, getOrgSettings } from '@/lib/queries/settings.queries
 import {
   categoryRuleSchema,
   categorySchema,
-  generateAgentKeySchema,
   orgSettingsSchema,
   updateCategorySchema,
   uuidSchema,
   type CategoryInput,
   type CategoryRuleInput,
-  type GenerateAgentKeyInput,
   type OrgSettingsInput,
   type UpdateCategoryInput,
 } from '@/lib/validations/settings';
 import type { ActionResult } from '@/types';
-import type { GeneratedAgentKey, OrgSettings } from '@/types/settings';
+import type { OrgSettings } from '@/types/settings';
 
 /** Settings mutations (modules/settings.md §7). */
 
@@ -101,62 +96,6 @@ export async function updateOrgSettings(input: OrgSettingsInput): Promise<Action
 
     revalidatePath('/', 'layout');
     return getOrgSettings(actor.organizationId);
-  });
-}
-
-// ─── Agent API keys ─────────────────────────────────────────────────────────
-
-/** Mint a key for the caller. Plaintext is returned ONCE; only the HMAC hash is stored. Max 5 active. */
-export async function generateAgentKey(
-  input: GenerateAgentKeyInput = {},
-): Promise<ActionResult<GeneratedAgentKey>> {
-  return runAction(async () => {
-    const actor = await getCurrentUser();
-    const { deviceName } = generateAgentKeySchema.parse(input);
-    const minted = mintAgentKey();
-    const row = await insertAgentKey(actor, minted, deviceName ?? null);
-
-    revalidatePath('/settings/desktop-agent');
-    return {
-      id: row.id,
-      key: minted.key,
-      keyPrefix: row.keyPrefix,
-      deviceName: row.deviceName,
-      lastUsedAt: null,
-      createdAt: row.createdAt.toISOString(),
-    };
-  });
-}
-
-/** Revoke one of the caller's own keys. Agents using it get 401 from then on. */
-export async function revokeAgentKey(id: string): Promise<ActionResult<{ id: string }>> {
-  return runAction(async () => {
-    const actor = await getCurrentUser();
-    const keyId = uuidSchema.parse(id);
-    const [revoked] = await db
-      .update(agentApiKeys)
-      .set({ revokedAt: new Date() })
-      .where(
-        and(
-          eq(agentApiKeys.id, keyId),
-          eq(agentApiKeys.organizationId, actor.organizationId),
-          eq(agentApiKeys.userId, actor.id),
-          isNull(agentApiKeys.revokedAt),
-        ),
-      )
-      .returning({ id: agentApiKeys.id, keyPrefix: agentApiKeys.keyPrefix });
-    if (!revoked) throw new NotFoundError('Key not found');
-
-    await db.insert(auditLogs).values({
-      organizationId: actor.organizationId,
-      actorId: actor.id,
-      action: 'agent_key.revoke',
-      targetType: 'agent_api_key',
-      targetId: revoked.id,
-      metadata: { keyPrefix: revoked.keyPrefix },
-    });
-    revalidatePath('/settings/desktop-agent');
-    return { id: revoked.id };
   });
 }
 

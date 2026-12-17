@@ -39,17 +39,6 @@ export type CategoryItem = {
   rules: CategoryRuleItem[];
 };
 
-export type AgentKeyItem = {
-  id: string;
-  keyPrefix: string;
-  deviceName: string | null;
-  lastUsedAt: string | null;
-  createdAt: string;
-};
-
-/** Returned once by generateAgentKey — the plaintext is never retrievable again. */
-export type GeneratedAgentKey = AgentKeyItem & { key: string };
-
 /** A device connected through browser login. */
 export type AgentDeviceItem = {
   id: string;

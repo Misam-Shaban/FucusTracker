@@ -5,7 +5,6 @@ import { AVATAR_PUBLIC_URL_FRAGMENT, isUploadedAvatarUrl } from '@/lib/avatar';
 import {
   categoryRuleSchema,
   categorySchema,
-  generateAgentKeySchema,
   hhmmSchema,
   orgSettingsSchema,
   updateCategorySchema,
@@ -53,13 +52,6 @@ describe('category schemas', () => {
     expect(r.matchValue).toBe('github.com');
     const app = categoryRuleSchema.parse({ categoryId: catId, matchType: 'app', matchValue: ' Code.exe ' });
     expect(app.matchValue).toBe('Code.exe');
-  });
-});
-
-describe('generateAgentKeySchema', () => {
-  it('treats blank device names as absent', () => {
-    expect(generateAgentKeySchema.parse({ deviceName: '   ' }).deviceName).toBeUndefined();
-    expect(generateAgentKeySchema.parse({}).deviceName).toBeUndefined();
   });
 });
 
