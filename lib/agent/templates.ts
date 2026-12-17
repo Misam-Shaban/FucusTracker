@@ -86,10 +86,11 @@ echo.
 echo  ====================================================
 echo   FocusTracker Agent was installed successfully.
 echo.
-echo   It is now running: look for the green "F" icon in
+echo   It is now running: look for the "F" icon in
 echo   the system tray (click the ^^ arrow on the taskbar).
 echo.
-echo   NEXT STEP: right-click the icon, choose Login and
+echo   NEXT STEP: click "Sign in with Browser" in the window
+echo   that opens (or right-click the icon, Login...) and
 echo   approve this PC in your browser.
 echo.
 echo   Installed to: %INSTALL_DIR%
@@ -126,7 +127,7 @@ rem  FocusTracker Agent - Uninstall.bat  (version __VERSION__)
 rem
 rem  Stops the agent and removes everything Install.bat created:
 rem    %LOCALAPPDATA%\FocusTracker   (program, queue.json, agent.log)
-rem    %APPDATA%\FocusTracker        (config.json)
+rem    %APPDATA%\FocusTracker        (config.json, auth.json)
 rem    the Start Menu shortcut and the auto-start registry entry
 rem ===========================================================================
 setlocal
@@ -210,24 +211,38 @@ INSTALL
      then "Run anyway".
 3. Answer the question "Start automatically with Windows? (Y/n)".
    Press Enter for Yes, or type N and press Enter for No.
-4. The agent starts. Look for the green "F" icon in the system tray (click
-   the ^ arrow at the right end of the taskbar if you don't see it).
-5. Right-click the icon and choose Login. Your browser opens FocusTracker:
-   sign in if asked, check that the code matches and click "Approve & Connect".
+4. The agent starts. Look for the "F" icon in the system tray (click the
+   ^ arrow at the right end of the taskbar if you don't see it).
+5. Click "Sign in with Browser" in the window that opens, or right-click the
+   icon and choose Login... . Your browser opens FocusTracker: sign in if
+   asked, check that the code matches and approve. Tracking starts then.
 
 After installing, you can delete the extracted folder.
 
 The agent is installed for your Windows user only, in:
    %LOCALAPPDATA%\FocusTracker   (program and logs)
-   %APPDATA%\FocusTracker        (settings: config.json)
+   %APPDATA%\FocusTracker        (settings and login: config.json, auth.json)
 
 
 USING THE AGENT
 ---------------
+The colour of the "F" icon shows what the agent is doing:
+   green   tracking            amber   not logged in, paused or private time
+   red     needs attention     grey    you are idle
+           (login again, or no connection for a while: open Options...)
+
 Right-click the tray icon:
-   Login            connect this PC to your FocusTracker account
-   Pause / Resume   stop or restart tracking (the icon turns grey when paused)
-   Quit             stop the agent until you start it again
+   Login... / Logout   connect or disconnect this PC. After a logout nothing
+                       is tracked or sent.
+   Tracking mode       Automatic, Private Time (15 min, 30 min, 1 hour or
+                       until you resume), Pause Tracking, Resume Tracking
+   Open FocusTracker in Browser
+   Force Synchronization   send your data now
+   Options...          settings window: login, status,
+                       screenshots, Start with Windows (also: click the icon)
+   Open Log Folder
+   Help                version and About
+   Exit                stop the agent until you start it again
 
 To start it again: Start menu > "FocusTracker Agent".
 
@@ -235,6 +250,8 @@ To start it again: Start menu > "FocusTracker Agent".
 TURN OFF AUTO-START
 -------------------
 Either:
+   - Right-click the tray icon > Options... and switch off
+     "Start with Windows", or
    - Open Task Manager (Ctrl+Shift+Esc) > "Startup apps" tab, right-click
      "FocusTrackerAgent" and choose Disable, or
    - Run Install.bat again and answer N to the auto-start question.
